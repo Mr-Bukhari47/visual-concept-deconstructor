@@ -130,8 +130,8 @@ def render_mermaid_html(mermaid_code: str, height: int = 440) -> str:
   * {{ box-sizing: border-box; margin: 0; padding: 0; }}
   body {{
     font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-    background: #ffffff;
-    color: #161618;
+    background: #101714;
+    color: #F3FAF6;
     overflow: hidden;
   }}
   .toolbar {{
@@ -140,15 +140,15 @@ def render_mermaid_html(mermaid_code: str, height: int = 440) -> str:
     justify-content: space-between;
     gap: 8px;
     padding: 8px 12px;
-    border-bottom: 1px solid #ede7e0;
-    background: #fcfaf7;
+    border-bottom: 1px solid rgba(255,255,255,0.09);
+    background: #151F1B;
     flex-wrap: wrap;
   }}
   .btn-group {{ display: flex; gap: 6px; align-items: center; }}
   button {{
-    border: 1px solid #e2dad1;
-    background: #ffffff;
-    color: #161618;
+    border: 1px solid rgba(255,255,255,0.14);
+    background: #1C2923;
+    color: #F3FAF6;
     border-radius: 999px;
     padding: 5px 12px;
     font-size: 12px;
@@ -156,9 +156,9 @@ def render_mermaid_html(mermaid_code: str, height: int = 440) -> str:
     cursor: pointer;
     transition: all 0.15s ease;
   }}
-  button:hover {{ background: #161618; color: #fff; border-color: #161618; }}
-  button.primary {{ background: #ee6c4d; color: #fff; border-color: #ee6c4d; }}
-  button.primary:hover {{ background: #d85a3d; border-color: #d85a3d; }}
+  button:hover {{ background: #34D399; color: #052E1E; border-color: #34D399; }}
+  button.primary {{ background: #10B981; color: #052E1E; border-color: #10B981; }}
+  button.primary:hover {{ background: #34D399; border-color: #34D399; }}
   .viewport {{
     width: 100%;
     height: {height - 50}px;
@@ -168,8 +168,9 @@ def render_mermaid_html(mermaid_code: str, height: int = 440) -> str:
     justify-content: center;
     padding: 16px;
     background:
-      radial-gradient(#e9e2da 1px, transparent 1px);
-    background-size: 18px 18px;
+      radial-gradient(rgba(52, 211, 153, 0.16) 1px, transparent 1px),
+      #0B120F;
+    background-size: 20px 20px;
   }}
   #diagram-wrap {{
     transform-origin: top center;
@@ -182,13 +183,13 @@ def render_mermaid_html(mermaid_code: str, height: int = 440) -> str:
   }}
   .hint {{
     font-size: 11px;
-    color: #716a64;
+    color: #7C968A;
   }}
   .error-box {{
     padding: 16px;
     border-radius: 14px;
-    background: #fdece7;
-    color: #9b2c17;
+    background: rgba(251,113,133,0.16);
+    color: #FFE4E6;
     font-size: 13px;
     max-width: 90%;
   }}
@@ -237,14 +238,18 @@ def render_mermaid_html(mermaid_code: str, height: int = 440) -> str:
     mermaid.initialize({{
       startOnLoad: false,
       securityLevel: 'strict',
-      theme: 'base',
+      theme: 'dark',
       themeVariables: {{
-        primaryColor: '#F3EFFE',
-        primaryTextColor: '#1C1C19',
-        primaryBorderColor: '#CFC3E6',
-        lineColor: '#E85D3F',
-        secondaryColor: '#FFEDE9',
-        tertiaryColor: '#ECF7F1',
+        darkMode: true,
+        background: '#0B120F',
+        primaryColor: '#15251E',
+        primaryTextColor: '#F3FAF6',
+        primaryBorderColor: '#34D399',
+        lineColor: '#34D399',
+        secondaryColor: '#1C2923',
+        tertiaryColor: '#0F1A15',
+        nodeTextColor: '#F3FAF6',
+        edgeLabelBackground: '#101714',
         fontFamily: 'Plus Jakarta Sans, -apple-system, BlinkMacSystemFont, sans-serif',
         fontSize: '14px'
       }}

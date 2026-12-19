@@ -1,4 +1,4 @@
-"""Visual Concept Deconstructor — Streamlit web application."""
+"""Visual Concept Deconstructor — Studyloop-inspired Emerald-Dark Streamlit App."""
 
 from __future__ import annotations
 
@@ -26,11 +26,10 @@ from src.pipeline import (
 from src.schemas import ConceptItem, StudyPack
 from src.ui import (
     inject_custom_css,
+    render_brand_header,
     render_chips,
     render_hero,
     render_kpi_row,
-    render_mobile_dock,
-    render_topbar,
 )
 
 st.set_page_config(
@@ -42,211 +41,77 @@ st.set_page_config(
 
 inject_custom_css()
 
-# --- Session State Init ---
-if "study_pack" not in st.session_state:
-    st.session_state.study_pack = None
-if "analyzed_count" not in st.session_state:
-    st.session_state.analyzed_count = 0
-if "quiz_answers" not in st.session_state:
-    st.session_state.quiz_answers = {}
-if "feedback_log" not in st.session_state:
-    st.session_state.feedback_log = []
-if "api_key_override" not in st.session_state:
-    st.session_state.api_key_override = ""
-if "last_input_text" not in st.session_state:
-    st.session_state.last_input_text = ""
-
-
-# --- Sidebar Settings (Free Multi-Model + API Key) ---
-with st.sidebar:
-    st.markdown("### ⚙️ AI Model Settings")
-    st.caption("Uses **free OpenRouter models** (Qwen-first) with automatic fallback if a model is busy.")
-
-    env_key_present = bool(get_api_key())
-    if env_key_present:
-        st.success("API key configured securely via Secrets / Env.")
-    else:
-        st.info("No key configured yet. Paste a free OpenRouter key below, or click **Try Instant Demo**.")
-
-    api_key_input = st.text_input(
-        "OpenRouter API Key (optional override)",
-        value=st.session_state.api_key_override,
-        type="password",
-        placeholder="sk-or-v1-...",
-        help="Get a free key at https://openrouter.ai/keys — stored only in your current browser session.",
-    )
-    st.session_state.api_key_override = api_key_input
-
-    text_models, vision_models = discover_free_models()
-    model_choices = ["Auto (Qwen-first free)"] + text_models[:12]
-    selected_model = st.selectbox(
-        "Preferred Model",
-        options=model_choices,
-        index=0,
-        help="Auto mode picks the best live free Qwen model and falls back across other free models if needed.",
-    )
-    with st.expander(f"Live Free Vision Models ({len(vision_models)})"):
-        for m in vision_models[:8]:
-            st.caption(f"• `{m}`")
-
-    st.markdown("---")
-    st.caption("Privacy: Uploaded photos and PDFs are processed strictly in memory for your session and never saved to disk.")
-    if st.session_state.feedback_log:
-        st.caption(f"Feedback logged this session: {len(st.session_state.feedback_log)}")
-
+# --- Session State Initialization ---
+defaults = {
+    "study_pack": None,
+    "analyzed_count": 0,
+    "quiz_answers": {},
+    "feedback_log": [],
+    "api_key_override": "",
+    "last_input_text": "",
+    "active_view": "workspace",       # "workspace" | "pack" | "models"
+    "pack_section": "Explanation",    # "Explanation" | "Diagram" | "Analogy" | "Quiz" | "Flashcards"
+    "preferred_model": "Auto (Qwen-first free)",
+    "language": AUTO_OPTION,
+    "level": AUTO_OPTION,
+    "subject": AUTO_OPTION,
+    "analogy_style": AUTO_OPTION,
+}
+for k, v in defaults.items():
+    if k not in st.session_state:
+        st.session_state[k] = v
 
 active_key = get_api_key(st.session_state.api_key_override)
-
-# --- Top Brand Bar, Hero & KPI Summary (Stitch DESIGN.md) ---
-st.markdown('<div id="top"></div>', unsafe_allow_html=True)
-status_label = "Qwen-First · Free" if active_key else "Demo Ready · Free"
-render_topbar(status_label)
+status_label = "Qwen-First · Free Models Live" if active_key else "Demo Ready · Add Key in Models"
 pack: StudyPack | None = st.session_state.study_pack
-render_hero(st.session_state.analyzed_count)
 
-if pack:
-    total_q = len(pack.quiz.questions)
-    correct_q = 0
-    answered_q = 0
-    for idx, q in enumerate(pack.quiz.questions):
-        chosen = st.session_state.quiz_answers.get(f"{pack.request_id}_{idx}")
-        if chosen is not None:
-            answered_q += 1
-            for opt in q.options:
-                if opt.label == chosen and opt.is_correct:
-                    correct_q += 1
-    score_str = f"{correct_q}/{total_q}" if answered_q else "—"
-    render_kpi_row(
-        analyzed_count=st.session_state.analyzed_count,
-        concepts_count=len(pack.extraction.concepts),
-        quiz_score=score_str,
-        elapsed=f"{pack.elapsed_seconds:.1f}s",
-    )
+# --- Brand Header ---
+render_brand_header(status_label=status_label, analyzed_count=st.session_state.analyzed_count)
 
-
-# --- Input Panel ---
-with st.container(border=True):
-    st.markdown("#### 1. Ask a Question, Paste Notes, Upload a Photo or PDF")
-    input_mode = st.radio(
-        "Input type",
-        options=["Question / Text", "Image (Photo)", "PDF Document"],
-        horizontal=True,
-        label_visibility="collapsed",
-    )
-
-    ingested = None
-    if input_mode == "Question / Text":
-        sample_cols = st.columns([1, 1, 1, 1.1])
-        for i, (s_title, s_text) in enumerate(SAMPLE_PASSAGES.items()):
-            short_label = s_title.split(":")[0]
-            if sample_cols[i].button(f"Sample: {short_label}", use_container_width=True, key=f"sample_{i}"):
-                st.session_state.last_input_text = s_text
-        if sample_cols[3].button("Clear", use_container_width=True, key="clear_text"):
-            st.session_state.last_input_text = ""
-
-        user_text = st.text_area(
-            "Enter your question or paste a textbook passage",
-            value=st.session_state.last_input_text,
-            height=130,
-            placeholder="e.g. Explain how TCP 3-way handshake works with a diagram… or paste a textbook paragraph.",
-            label_visibility="collapsed",
-        )
-        st.session_state.last_input_text = user_text
-        if user_text.strip():
-            ingested = validate_text_input(user_text)
-
-    elif input_mode == "Image (Photo)":
-        uploaded_img = st.file_uploader(
-            "Upload textbook page, handwritten note, or question screenshot (JPG/PNG/HEIC, up to 8 MB)",
-            type=ALLOWED_IMAGE_TYPES,
-        )
-        if uploaded_img is not None:
-            raw = uploaded_img.getvalue()
-            st.image(raw, caption=f"Preview: {uploaded_img.name}", width=340)
-            ingested = process_image_bytes(raw, filename=uploaded_img.name)
-
-    else:
-        uploaded_pdf = st.file_uploader(
-            "Upload a study PDF (up to 10 MB, first 15 pages analyzed)",
-            type=["pdf"],
-        )
-        if uploaded_pdf is not None:
-            raw = uploaded_pdf.getvalue()
-            ingested = process_pdf_bytes(raw, filename=uploaded_pdf.name)
-            if ingested.text and not ingested.error:
-                st.caption(f"Extracted {len(ingested.text):,} characters from {ingested.page_count} page(s).")
-
-    if ingested and ingested.warning:
-        st.warning(ingested.warning)
-    if ingested and ingested.error:
-        st.error(ingested.error)
-
-    # Auto-select options for Language, Study Level, Subject & Analogy Style
-    c1, c2, c3, c4 = st.columns(4)
-    language = c1.selectbox("Language", LANGUAGES, index=0)
-    level = c2.selectbox("Study Level", STUDY_LEVELS, index=0)
-    subject = c3.selectbox("Subject", SUBJECTS, index=0)
-    analogy_style = c4.selectbox("Analogy Style", ANALOGY_STYLES, index=0)
-
-    btn_col1, btn_col2 = st.columns([2.2, 1])
-    run_clicked = btn_col1.button("✦ Deconstruct & Generate Study Pack", type="primary", use_container_width=True)
-    demo_clicked = btn_col2.button("Try Instant Demo", use_container_width=True)
-
-
-# --- Execute Generation ---
-if demo_clicked:
-    st.session_state.study_pack = build_demo_study_pack()
-    st.session_state.quiz_answers = {}
-    st.session_state.analyzed_count += 1
+# --- REAL Clickable Top Navigation (Works on both Desktop & Mobile!) ---
+nav1, nav2, nav3 = st.columns(3)
+if nav1.button(
+    "✦ Workspace",
+    type="primary" if st.session_state.active_view == "workspace" else "secondary",
+    use_container_width=True,
+    key="nav_workspace",
+):
+    st.session_state.active_view = "workspace"
     st.rerun()
 
-if run_clicked:
-    if ingested is None:
-        st.warning("Please enter a question/text, upload an image, or upload a PDF first.")
-    elif ingested.error:
-        st.error(ingested.error)
-    elif not active_key:
-        st.warning(
-            "No OpenRouter API key found yet. Open the **Settings sidebar** (top-left arrow) to paste your free "
-            "OpenRouter key, or click **Try Instant Demo** to preview the full app right now."
-        )
-    else:
-        progress_bar = st.progress(5, text="Starting free multi-model pipeline…")
-        try:
-            client = MultiModelClient(api_key=active_key, preferred_model=selected_model)
+pack_label = "◈ Study Pack" if pack else "◈ Study Pack (Demo)"
+if nav2.button(
+    pack_label,
+    type="primary" if st.session_state.active_view == "pack" else "secondary",
+    use_container_width=True,
+    key="nav_pack",
+):
+    if pack is None:
+        st.session_state.study_pack = build_demo_study_pack()
+        st.session_state.quiz_answers = {}
+        st.session_state.analyzed_count += 1
+    st.session_state.active_view = "pack"
+    st.rerun()
 
-            def _cb(msg: str, pct: int) -> None:
-                progress_bar.progress(pct, text=msg)
-
-            new_pack = run_full_pipeline(
-                client=client,
-                ingested=ingested,
-                language=language,
-                level=level,
-                subject=subject,
-                analogy_style=analogy_style,
-                progress_cb=_cb,
-            )
-            progress_bar.progress(100, text="Ready!")
-            progress_bar.empty()
-            st.session_state.study_pack = new_pack
-            st.session_state.quiz_answers = {}
-            st.session_state.analyzed_count += 1
-            st.rerun()
-        except Exception as exc:
-            progress_bar.empty()
-            st.error(f"Couldn't complete generation: {exc}")
+if nav3.button(
+    "⚙ Models & Settings",
+    type="primary" if st.session_state.active_view == "models" else "secondary",
+    use_container_width=True,
+    key="nav_models",
+):
+    st.session_state.active_view = "models"
+    st.rerun()
 
 
-# --- Render Study Pack ---
+# --- Helper Actions ---
 def _render_feedback_bar(section: str, pack_id: str) -> None:
-    cols = st.columns([0.9, 0.9, 2.2, 1.5])
-    if cols[0].button("👍 Helpful", key=f"up_{pack_id}_{section}", use_container_width=True):
+    c1, c2, _ = st.columns([1, 1.15, 2.85])
+    if c1.button("👍 Helpful", key=f"up_{pack_id}_{section}", use_container_width=True):
         st.session_state.feedback_log.append({"request_id": pack_id, "section": section, "vote": "up"})
         st.toast("Thanks! Marked helpful.")
-    if cols[1].button("👎 Needs work", key=f"dn_{pack_id}_{section}", use_container_width=True):
+    if c2.button("👎 Needs work", key=f"dn_{pack_id}_{section}", use_container_width=True):
         st.session_state.feedback_log.append({"request_id": pack_id, "section": section, "vote": "down"})
-        st.toast("Feedback noted!")
+        st.toast("Feedback recorded!")
 
 
 def _trigger_regen(component: str, simplify: bool = False) -> None:
@@ -254,18 +119,18 @@ def _trigger_regen(component: str, simplify: bool = False) -> None:
     if not current:
         return
     if not active_key:
-        st.warning("Add your free OpenRouter API key in the sidebar to regenerate sections live.")
+        st.warning("Open **Models & Settings** above to paste your free OpenRouter API key for live regeneration.")
         return
     with st.spinner(f"Regenerating {component}…"):
         try:
-            client = MultiModelClient(api_key=active_key, preferred_model=selected_model)
+            client = MultiModelClient(api_key=active_key, preferred_model=st.session_state.preferred_model)
             updated = regenerate_component(
                 client=client,
                 pack=current,
                 component=component,
-                language=language,
-                level=level,
-                analogy_style=analogy_style,
+                language=st.session_state.language,
+                level=st.session_state.level,
+                analogy_style=st.session_state.analogy_style,
                 simplify=simplify,
             )
             st.session_state.study_pack = updated
@@ -276,42 +141,267 @@ def _trigger_regen(component: str, simplify: bool = False) -> None:
             st.error(f"Regeneration failed: {exc}")
 
 
-pack = st.session_state.study_pack
-if pack is not None:
-    ext = pack.extraction
-    st.markdown('<div id="study-pack"></div>', unsafe_allow_html=True)
-    st.markdown("---")
+# =====================================================================
+# VIEW 1: WORKSPACE (Studyloop Orb Hero + Ask/Scan/PDF Composer)
+# =====================================================================
+if st.session_state.active_view == "workspace":
+    render_hero()
 
-    # Topic Header & Auto-Detected Chips
+    with st.container(border=True):
+        input_mode = st.radio(
+            "Choose input source",
+            options=["Question / Text", "Image (Photo)", "PDF Document"],
+            horizontal=True,
+            label_visibility="collapsed",
+        )
+
+        ingested = None
+        if input_mode == "Question / Text":
+            user_text = st.text_area(
+                "Ask anything, paste a question, or drop your class notes",
+                value=st.session_state.last_input_text,
+                height=125,
+                placeholder="e.g. Explain how TCP 3-way handshake works with a diagram… or paste a textbook paragraph.",
+            )
+            st.session_state.last_input_text = user_text
+            if user_text.strip():
+                ingested = validate_text_input(user_text)
+
+            # Quick Sample Chips (like Ref 2 Study Buddy)
+            sc1, sc2, sc3, sc4 = st.columns([1.15, 1.15, 1.15, 0.8])
+            sample_items = list(SAMPLE_PASSAGES.items())
+            for col, (s_title, s_text) in zip((sc1, sc2, sc3), sample_items):
+                short_name = s_title.split(":")[0]
+                if col.button(f"Sample: {short_name}", use_container_width=True, key=f"sample_{short_name}"):
+                    st.session_state.last_input_text = s_text
+                    st.rerun()
+            if sc4.button("Clear", use_container_width=True, key="clear_txt"):
+                st.session_state.last_input_text = ""
+                st.rerun()
+
+        elif input_mode == "Image (Photo)":
+            uploaded_img = st.file_uploader(
+                "Upload a textbook page, handwritten note, or question screenshot (JPG/PNG/HEIC, up to 8 MB)",
+                type=ALLOWED_IMAGE_TYPES,
+            )
+            if uploaded_img is not None:
+                raw = uploaded_img.getvalue()
+                st.image(raw, caption=f"Preview: {uploaded_img.name}", width=340)
+                ingested = process_image_bytes(raw, filename=uploaded_img.name)
+
+        else:
+            uploaded_pdf = st.file_uploader(
+                "Upload a study PDF (up to 10 MB, first 15 pages analyzed)",
+                type=["pdf"],
+            )
+            if uploaded_pdf is not None:
+                raw = uploaded_pdf.getvalue()
+                ingested = process_pdf_bytes(raw, filename=uploaded_pdf.name)
+                if ingested.text and not ingested.error:
+                    st.caption(f"Extracted {len(ingested.text):,} characters from {ingested.page_count} page(s).")
+
+        if ingested and ingested.warning:
+            st.warning(ingested.warning)
+        if ingested and ingested.error:
+            st.error(ingested.error)
+
+        # Auto-detect dropdown row
+        c1, c2, c3, c4 = st.columns(4)
+        st.session_state.language = c1.selectbox(
+            "Language", LANGUAGES, index=LANGUAGES.index(st.session_state.language)
+        )
+        st.session_state.level = c2.selectbox(
+            "Study Level", STUDY_LEVELS, index=STUDY_LEVELS.index(st.session_state.level)
+        )
+        st.session_state.subject = c3.selectbox(
+            "Subject", SUBJECTS, index=SUBJECTS.index(st.session_state.subject)
+        )
+        st.session_state.analogy_style = c4.selectbox(
+            "Analogy Style", ANALOGY_STYLES, index=ANALOGY_STYLES.index(st.session_state.analogy_style)
+        )
+
+        # Primary Action Buttons
+        b1, b2 = st.columns([2.2, 1])
+        run_clicked = b1.button(
+            "✦ Deconstruct & Generate Study Pack", type="primary", use_container_width=True
+        )
+        demo_clicked = b2.button("Try Instant Demo", use_container_width=True)
+
+    # Quick Action Pills (Ref 4 Studyloop style — all REAL clickable!)
+    qa1, qa2, qa3 = st.columns(3)
+    if qa1.button("📖 Explain a concept", use_container_width=True, key="qa_exp"):
+        if pack is None:
+            st.session_state.study_pack = build_demo_study_pack()
+            st.session_state.analyzed_count += 1
+        st.session_state.pack_section = "Explanation"
+        st.session_state.active_view = "pack"
+        st.rerun()
+    if qa2.button("🎯 Quiz me", use_container_width=True, key="qa_quiz"):
+        if pack is None:
+            st.session_state.study_pack = build_demo_study_pack()
+            st.session_state.analyzed_count += 1
+        st.session_state.pack_section = "Quiz"
+        st.session_state.active_view = "pack"
+        st.rerun()
+    if qa3.button("🗺️ Visual diagram", use_container_width=True, key="qa_dia"):
+        if pack is None:
+            st.session_state.study_pack = build_demo_study_pack()
+            st.session_state.analyzed_count += 1
+        st.session_state.pack_section = "Diagram"
+        st.session_state.active_view = "pack"
+        st.rerun()
+
+    # Handle Demo & Live Generation
+    if demo_clicked:
+        st.session_state.study_pack = build_demo_study_pack()
+        st.session_state.quiz_answers = {}
+        st.session_state.analyzed_count += 1
+        st.session_state.pack_section = "Explanation"
+        st.session_state.active_view = "pack"
+        st.rerun()
+
+    if run_clicked:
+        if ingested is None:
+            st.warning("Please enter a question/text, upload an image, or upload a PDF first.")
+        elif ingested.error:
+            st.error(ingested.error)
+        elif not active_key:
+            st.warning(
+                "No OpenRouter API key configured yet. Click **⚙ Models & Settings** above to paste your free "
+                "OpenRouter key, or click **Try Instant Demo** to explore the full app immediately."
+            )
+        else:
+            progress_bar = st.progress(5, text="Starting free multi-model pipeline…")
+            try:
+                client = MultiModelClient(
+                    api_key=active_key, preferred_model=st.session_state.preferred_model
+                )
+
+                def _cb(msg: str, pct: int) -> None:
+                    progress_bar.progress(pct, text=msg)
+
+                new_pack = run_full_pipeline(
+                    client=client,
+                    ingested=ingested,
+                    language=st.session_state.language,
+                    level=st.session_state.level,
+                    subject=st.session_state.subject,
+                    analogy_style=st.session_state.analogy_style,
+                    progress_cb=_cb,
+                )
+                progress_bar.empty()
+                st.session_state.study_pack = new_pack
+                st.session_state.quiz_answers = {}
+                st.session_state.analyzed_count += 1
+                st.session_state.pack_section = "Explanation"
+                st.session_state.active_view = "pack"
+                st.rerun()
+            except Exception as exc:
+                progress_bar.empty()
+                st.error(f"Couldn't complete generation: {exc}")
+
+    # Continue Learning / Recent Study Pack Summary (Ref 4 bottom row)
+    if pack is not None:
+        st.markdown("---")
+        st.caption("CONTINUE LEARNING")
+        total_q = len(pack.quiz.questions)
+        answered_q = sum(
+            1 for idx in range(total_q) if f"{pack.request_id}_{idx}" in st.session_state.quiz_answers
+        )
+        correct_q = sum(
+            1
+            for idx, q in enumerate(pack.quiz.questions)
+            for o in q.options
+            if o.label == st.session_state.quiz_answers.get(f"{pack.request_id}_{idx}") and o.is_correct
+        )
+        score_str = f"{correct_q}/{total_q}" if answered_q else "Ready"
+        render_kpi_row(
+            analyzed_count=st.session_state.analyzed_count,
+            concepts_count=len(pack.extraction.concepts),
+            quiz_score=score_str,
+            elapsed=f"{pack.elapsed_seconds:.1f}s",
+        )
+
+
+# =====================================================================
+# VIEW 2: STUDY PACK (Explanation | Diagram | Analogy | Quiz | Cards)
+# =====================================================================
+elif st.session_state.active_view == "pack":
+    if pack is None:
+        pack = build_demo_study_pack()
+        st.session_state.study_pack = pack
+
+    ext = pack.extraction
     st.markdown(f"### {ext.topic}")
     chips = [
-        (ext.detected_subject, "lilac"),
-        (ext.detected_level, "dark"),
-        (ext.detected_language, "coral"),
-        (f"Intent: {ext.user_intent.title()}", ""),
+        (ext.detected_subject, "emerald"),
+        (ext.detected_level, ""),
+        (ext.detected_language, ""),
+        (f"Intent: {ext.user_intent.title()}", "amber"),
     ]
     if pack.is_demo:
         chips.append(("Demo Preview", "coral"))
     render_chips(chips)
 
-    # HITL Checkpoint: Edit extracted text & concepts before re-running downstream
+    # KPI Row
+    total_q = len(pack.quiz.questions)
+    answered_q = sum(
+        1 for idx in range(total_q) if f"{pack.request_id}_{idx}" in st.session_state.quiz_answers
+    )
+    correct_q = sum(
+        1
+        for idx, q in enumerate(pack.quiz.questions)
+        for o in q.options
+        if o.label == st.session_state.quiz_answers.get(f"{pack.request_id}_{idx}") and o.is_correct
+    )
+    score_str = f"{correct_q}/{total_q}" if answered_q else "—"
+    render_kpi_row(
+        analyzed_count=st.session_state.analyzed_count,
+        concepts_count=len(ext.concepts),
+        quiz_score=score_str,
+        elapsed=f"{pack.elapsed_seconds:.1f}s",
+    )
+
+    # Real Clickable Section Switcher (works smoothly on desktop AND phone!)
+    sections = ["Explanation", "Diagram", "Analogy", "Quiz", "Flashcards"]
+    sec_icons = {
+        "Explanation": "📖 Explanation",
+        "Diagram": "🗺️ Diagram",
+        "Analogy": "💡 Analogy",
+        "Quiz": "🎯 Quiz",
+        "Flashcards": "🗂️ Cards",
+    }
+    sec_cols = st.columns(5)
+    for col, sec in zip(sec_cols, sections):
+        if col.button(
+            sec_icons[sec],
+            type="primary" if st.session_state.pack_section == sec else "secondary",
+            use_container_width=True,
+            key=f"sec_{sec}",
+        ):
+            st.session_state.pack_section = sec
+            st.rerun()
+
+    st.write("")
+
+    # HITL Checkpoint
     with st.expander("✏️ Review & Edit Extracted Text / Concepts (HITL Check)"):
         edited_text = st.text_area(
             "Extracted / cleaned source text",
             value=ext.cleaned_text,
-            height=110,
+            height=105,
             key=f"hitl_txt_{pack.request_id}",
         )
         concept_lines = "\n".join(f"{c.label}: {c.definition}" for c in ext.concepts)
         edited_concepts = st.text_area(
-            "Key concepts (one per line: Label: Definition)",
+            "Key concepts (one per line — Label: Definition)",
             value=concept_lines,
-            height=120,
+            height=115,
             key=f"hitl_con_{pack.request_id}",
         )
         if st.button("Re-run all outputs from edited concepts", key=f"hitl_btn_{pack.request_id}"):
             if not active_key:
-                st.warning("Add your free OpenRouter API key in the sidebar to re-run with edited concepts.")
+                st.warning("Open **Models & Settings** to add your OpenRouter API key first.")
             else:
                 new_concepts: list[ConceptItem] = []
                 for idx, line in enumerate(edited_concepts.splitlines(), start=1):
@@ -320,17 +410,21 @@ if pack is not None:
                         new_concepts.append(ConceptItem(id=f"c_{idx}", label=lbl.strip(), definition=dfn.strip()))
                     elif line.strip():
                         new_concepts.append(ConceptItem(id=f"c_{idx}", label=line.strip(), definition="User-edited concept"))
-                updated_ext = ext.model_copy(update={"cleaned_text": edited_text, "concepts": new_concepts or ext.concepts})
+                updated_ext = ext.model_copy(
+                    update={"cleaned_text": edited_text, "concepts": new_concepts or ext.concepts}
+                )
                 with st.spinner("Regenerating all sections from your edits…"):
                     try:
-                        client = MultiModelClient(api_key=active_key, preferred_model=selected_model)
+                        client = MultiModelClient(
+                            api_key=active_key, preferred_model=st.session_state.preferred_model
+                        )
                         re_pack = run_full_pipeline(
                             client=client,
                             ingested=validate_text_input(edited_text or ext.cleaned_text),
-                            language=language,
-                            level=level,
-                            subject=subject,
-                            analogy_style=analogy_style,
+                            language=st.session_state.language,
+                            level=st.session_state.level,
+                            subject=st.session_state.subject,
+                            analogy_style=st.session_state.analogy_style,
                             existing_extraction=updated_ext,
                         )
                         st.session_state.study_pack = re_pack
@@ -339,16 +433,12 @@ if pack is not None:
                     except Exception as exc:
                         st.error(f"Couldn't re-run: {exc}")
 
-    # Main Output Tabs (pill-styled from Screenshot 1 & 2)
-    tab_exp, tab_dia, tab_ana, tab_quiz, tab_fc = st.tabs(
-        ["📖 Explanation", "🗺️ Diagram", "💡 Analogy", "🎯 Quiz", "🗂️ Flashcards"]
-    )
+    active_sec = st.session_state.pack_section
 
-    # TAB 1: Adaptive Explanation
-    with tab_exp:
+    if active_sec == "Explanation":
         st.markdown(
-            f'<div class="vcd-card lavender"><div class="vcd-card-kicker">Direct Answer</div>'
-            f'<p class="vcd-card-headline">{pack.explanation.headline}</p></div>',
+            f'<div class="sl-card emerald"><div class="sl-card-kicker">Direct Answer</div>'
+            f'<p class="sl-card-body">{pack.explanation.headline}</p></div>',
             unsafe_allow_html=True,
         )
         for sec in pack.explanation.sections:
@@ -356,87 +446,78 @@ if pack is not None:
                 st.markdown(f"**{sec.heading}**")
                 st.markdown(sec.content)
         if pack.explanation.key_takeaways:
+            items_html = "".join(
+                f"<div style='margin:5px 0;font-size:0.92rem;line-height:1.5;'>• {t}</div>"
+                for t in pack.explanation.key_takeaways
+            )
             st.markdown(
-                '<div class="vcd-card mint"><div class="vcd-card-title">Key Takeaways</div>'
-                + "".join(f"<div style='margin:4px 0;font-size:0.9rem;'>• {t}</div>" for t in pack.explanation.key_takeaways)
-                + "</div>",
+                f'<div class="sl-card"><div class="sl-card-kicker">Key Takeaways</div>{items_html}</div>',
                 unsafe_allow_html=True,
             )
-        act1, act2, _ = st.columns([1.2, 1.2, 2.5])
-        if act1.button("↻ Regenerate", key="regen_exp", use_container_width=True):
+        a1, a2, _ = st.columns([1.15, 1.15, 2.7])
+        if a1.button("↻ Regenerate", key="regen_exp", use_container_width=True):
             _trigger_regen("explanation", simplify=False)
-        if act2.button("✨ Simplify", key="simp_exp", use_container_width=True):
+        if a2.button("✨ Simplify", key="simp_exp", use_container_width=True):
             _trigger_regen("explanation", simplify=True)
         _render_feedback_bar("explanation", pack.request_id)
 
-    # TAB 2: Interactive Diagram
-    with tab_dia:
+    elif active_sec == "Diagram":
         st.caption(f"Diagram type: **{pack.diagram.diagram_type}** · {pack.diagram.caption}")
         if pack.diagram.used_fallback:
             st.info("Showing the verified auto-structured fallback concept map so you always get a clean diagram.")
-
         show_editor = st.toggle("Edit Mermaid Code Live", value=False, key=f"edit_toggle_{pack.request_id}")
         current_code = pack.diagram.mermaid_code
         if show_editor:
             edited_code = st.text_area(
-                "Mermaid code",
-                value=current_code,
-                height=180,
-                key=f"m_editor_{pack.request_id}",
+                "Mermaid code", value=current_code, height=175, key=f"m_editor_{pack.request_id}"
             )
             ok, err = validate_mermaid(edited_code)
             if ok:
                 current_code = sanitize_mermaid(edited_code)
             else:
                 st.warning(f"Syntax issue: {err} (showing last valid diagram below)")
-
-        components.html(render_mermaid_html(current_code, height=430), height=440, scrolling=False)
-
+        components.html(render_mermaid_html(current_code, height=440), height=450, scrolling=False)
         with st.expander("View / Copy Mermaid Code"):
             st.code(current_code, language="mermaid")
-
-        d_act1, _ = st.columns([1.4, 3.6])
-        if d_act1.button("↻ Regenerate Diagram", key="regen_dia", use_container_width=True):
+        d1, _ = st.columns([1.4, 3.6])
+        if d1.button("↻ Regenerate Diagram", key="regen_dia", use_container_width=True):
             _trigger_regen("diagram")
         _render_feedback_bar("diagram", pack.request_id)
 
-    # TAB 3: Real-World Analogy
-    with tab_ana:
+    elif active_sec == "Analogy":
         ana = pack.analogy
         st.markdown(
-            f'<div class="vcd-card coral"><div class="vcd-card-title">💡 {ana.title}</div>'
-            f'<p style="font-size:0.96rem;line-height:1.58;margin:0.35rem 0 0 0;">{ana.analogy_text}</p></div>',
+            f'<div class="sl-card emerald"><div class="sl-card-kicker">Real-World Analogy · {ana.style_used}</div>'
+            f'<div class="sl-card-title">{ana.title}</div>'
+            f'<p class="sl-card-body">{ana.analogy_text}</p></div>',
             unsafe_allow_html=True,
         )
         if ana.mappings:
             st.markdown("#### Element Mapping")
-            st.table(
-                [{"Real-World Element": m.real_world, "Concept": m.concept} for m in ana.mappings]
-            )
+            st.table([{"Real-World Element": m.real_world, "Concept": m.concept} for m in ana.mappings])
         st.markdown(
-            f'<div class="vcd-caveat"><strong>Where this analogy breaks down:</strong> {ana.breaks_down}</div>',
+            f'<div class="sl-card warn"><div class="sl-card-kicker">Where this analogy breaks down</div>'
+            f'<p class="sl-card-body">{ana.breaks_down}</p></div>',
             unsafe_allow_html=True,
         )
-        st.write("")
-        a_act1, a_act2, _ = st.columns([1.2, 1.2, 2.5])
-        if a_act1.button("↻ New Analogy", key="regen_ana", use_container_width=True):
+        a1, a2, _ = st.columns([1.15, 1.15, 2.7])
+        if a1.button("↻ New Analogy", key="regen_ana", use_container_width=True):
             _trigger_regen("analogy", simplify=False)
-        if a_act2.button("✨ Simplify", key="simp_ana", use_container_width=True):
+        if a2.button("✨ Simplify", key="simp_ana", use_container_width=True):
             _trigger_regen("analogy", simplify=True)
         _render_feedback_bar("analogy", pack.request_id)
 
-    # TAB 4: Misconception Quiz
-    with tab_quiz:
+    elif active_sec == "Quiz":
         st.caption("Three targeted questions designed to catch common misconceptions — not rote memorization.")
         for idx, q in enumerate(pack.quiz.questions):
             skill_label = q.skill.replace("_", " ").title()
             with st.container(border=True):
-                render_chips([(f"Q{idx + 1} · {skill_label}", "dark"), (f"Targets: {q.misconception_targeted}", "coral")])
+                render_chips([(f"Q{idx + 1} · {skill_label}", "emerald"), (f"Targets: {q.misconception_targeted}", "coral")])
                 st.markdown(f"**{q.question}**")
                 ans_key = f"{pack.request_id}_{idx}"
                 option_labels = [f"{o.label}. {o.text}" for o in q.options]
                 selected_idx = st.radio(
-                    f"Select an answer for Q{idx + 1}",
+                    f"Answer Q{idx + 1}",
                     options=range(len(q.options)),
                     format_func=lambda i, opts=option_labels: opts[i],
                     index=None,
@@ -448,41 +529,43 @@ if pack is not None:
                     st.session_state.quiz_answers[ans_key] = chosen_opt.label
                     if chosen_opt.is_correct:
                         st.markdown(
-                            f'<div class="vcd-feedback-ok"><strong>✅ Spot on!</strong> {chosen_opt.explanation}</div>',
+                            f'<div class="sl-feedback-ok"><strong>✅ Spot on!</strong> {chosen_opt.explanation}</div>',
                             unsafe_allow_html=True,
                         )
                     else:
                         correct_opt = next((o for o in q.options if o.is_correct), None)
-                        right_note = f"<br/><strong>Correct answer ({correct_opt.label}):</strong> {correct_opt.text}" if correct_opt else ""
+                        right_note = (
+                            f"<br/><strong>Correct answer ({correct_opt.label}):</strong> {correct_opt.text}"
+                            if correct_opt
+                            else ""
+                        )
                         st.markdown(
-                            f'<div class="vcd-feedback-err"><strong>⚠️ Misconception spotted:</strong> {chosen_opt.explanation}{right_note}</div>',
+                            f'<div class="sl-feedback-err"><strong>⚠️ Misconception spotted:</strong> {chosen_opt.explanation}{right_note}</div>',
                             unsafe_allow_html=True,
                         )
-        q_act1, _ = st.columns([1.4, 3.6])
-        if q_act1.button("↻ New Quiz Questions", key="regen_quiz", use_container_width=True):
+        q1, _ = st.columns([1.4, 3.6])
+        if q1.button("↻ New Quiz Questions", key="regen_quiz", use_container_width=True):
             _trigger_regen("quiz")
         _render_feedback_bar("quiz", pack.request_id)
 
-    # TAB 5: Flashcards & Key Terms
-    with tab_fc:
+    elif active_sec == "Flashcards":
         if ext.key_terms:
-            render_chips([(t, "lilac") for t in ext.key_terms])
+            render_chips([(t, "emerald") for t in ext.key_terms])
         fc_cols = st.columns(2)
         for i, fc in enumerate(pack.flashcards):
             with fc_cols[i % 2]:
                 st.markdown(
-                    f'<div class="vcd-flashcard" style="margin-bottom:0.65rem;">'
-                    f'<div class="vcd-fc-front">{fc.front}</div>'
-                    f'<div class="vcd-fc-back">{fc.back}</div>'
+                    f'<div class="sl-flashcard">'
+                    f'<div class="sl-fc-front">{fc.front}</div>'
+                    f'<div class="sl-fc-back">{fc.back}</div>'
                     f'</div>',
                     unsafe_allow_html=True,
                 )
 
-    # Export & Transparency Footer
-    st.write("")
-    exp_col1, exp_col2 = st.columns([1.5, 3])
+    st.markdown("---")
+    ex1, ex2 = st.columns([1.5, 3])
     md_sheet = export_study_sheet_md(pack)
-    exp_col1.download_button(
+    ex1.download_button(
         "⬇ Download Study Sheet (.md)",
         data=md_sheet,
         file_name=f"{ext.topic.lower().replace(' ', '_')[:40]}_study_sheet.md",
@@ -490,20 +573,61 @@ if pack is not None:
         use_container_width=True,
     )
     models_str = ", ".join(pack.models_used[:3])
-    exp_col2.caption(f"Request ID: `{pack.request_id}` · Generated in `{pack.elapsed_seconds}s` · Models: `{models_str}` · Verify important facts against your textbook.")
-else:
-    st.markdown(
-        """
-        <div class="vcd-card cream" style="text-align:center; padding: 2.2rem 1.25rem; margin-top: 0.5rem;">
-            <div style="font-size:1.5rem; margin-bottom:0.35rem; color:#E85D3F;">◈</div>
-            <div class="vcd-card-title">Ready to deconstruct your next topic</div>
-            <p class="vcd-hero-sub" style="max-width:500px; margin:0.25rem auto 0 auto;">
-                Pick a sample topic above, enter any question/image/PDF, or click <strong>Try Instant Demo</strong> to explore the full study pack right away.
-            </p>
-        </div>
-        """,
-        unsafe_allow_html=True,
+    ex2.caption(
+        f"Request ID: `{pack.request_id}` · Time: `{pack.elapsed_seconds}s` · Models: `{models_str}`"
     )
 
-# Floating Mobile Navigation Dock (hidden on desktop)
-render_mobile_dock()
+
+# =====================================================================
+# VIEW 3: MODELS & SETTINGS (Free Multi-Model OpenRouter Config)
+# =====================================================================
+else:
+    st.markdown("### ⚙ Models & Settings")
+    st.caption("Configure your free **OpenRouter** API key (Qwen-first automatic discovery & fallback across free models).")
+
+    with st.container(border=True):
+        if get_api_key():
+            st.success("API key is configured securely via Streamlit Secrets / Environment.")
+        else:
+            st.info("No key configured yet. Paste a free key from [openrouter.ai/keys](https://openrouter.ai/keys) below for live AI generation.")
+
+        key_val = st.text_input(
+            "OpenRouter API Key (session override)",
+            value=st.session_state.api_key_override,
+            type="password",
+            placeholder="sk-or-v1-...",
+            help="Stored only in your current browser session; never saved to disk.",
+        )
+        st.session_state.api_key_override = key_val
+
+        text_models, vision_models = discover_free_models()
+        model_choices = ["Auto (Qwen-first free)"] + text_models[:15]
+        cur_idx = (
+            model_choices.index(st.session_state.preferred_model)
+            if st.session_state.preferred_model in model_choices
+            else 0
+        )
+        st.session_state.preferred_model = st.selectbox(
+            "Preferred Free Model",
+            options=model_choices,
+            index=cur_idx,
+            help="Auto mode picks the best live free Qwen model and falls back across other free models if busy.",
+        )
+
+        with st.expander(f"Live Free Vision Models ({len(vision_models)})"):
+            for m in vision_models[:10]:
+                st.caption(f"• `{m}`")
+
+        with st.expander(f"Live Free Text Models ({len(text_models)})"):
+            for m in text_models[:12]:
+                st.caption(f"• `{m}`")
+
+    with st.container(border=True):
+        st.markdown("**Privacy & Safety**")
+        st.markdown(
+            "- Uploaded photos and PDFs are processed **strictly in memory** and never stored on disk.\n"
+            "- All inputs are wrapped in untrusted-data delimiters against prompt injection.\n"
+            "- Mermaid diagrams are sanitized against HTML/scripts and always fall back cleanly if invalid."
+        )
+        if st.session_state.feedback_log:
+            st.caption(f"Feedback logged this session: {len(st.session_state.feedback_log)}")

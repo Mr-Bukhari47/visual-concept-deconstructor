@@ -1,7 +1,18 @@
-"""Stitch-generated DESIGN.md implementation for Visual Concept Deconstructor.
+"""Unified Studyloop-inspired Emerald-Dark UI for Visual Concept Deconstructor.
 
-All tokens (colors, typography, radii, elevation, logo SVG, and responsive rules)
-come directly from Google Stitch project 9529468018878812779 (DESIGN.md).
+Visually synthesized from all 4 user-uploaded AI Study Assistant references:
+- Ref 4 (Studyloop AI Tutor Dashboard): deep obsidian-forest canvas (#090E0C),
+  dark glass surfaces (#111815 / #16201B), luminous emerald-mint orb & glow (#10B981 / #34D399),
+  centered "What do you want to master today?" prompt bar, dark progress cards.
+- Ref 1 (Ask-Scan-Solve): crisp emerald answer badges, step-by-step explanations, model switcher pills.
+- Ref 2 (Virtual Study Buddy): glowing orb centerpiece, subject filter pills, generous rounded composer.
+- Ref 3 (AI Study Assistant Mobile): clean status accents, concise hierarchy, mobile-first spacing.
+
+Anti-bug guarantees:
+- Matches Streamlit native `base = "dark"` theme so dropdowns, uploaders, tables, and focus states align.
+- Does NOT override Streamlit's Material icon font or clip `header[data-testid="stHeader"]`.
+- Every navigation button is a REAL Streamlit widget in app.py (no dead static HTML pills).
+- Explicit line-heights and safe bottom padding prevent overlapping or overlined text on all screens.
 """
 
 from __future__ import annotations
@@ -9,14 +20,14 @@ from __future__ import annotations
 import html
 import streamlit as st
 
-BRAND_LOGO_SVG = """<svg width="36" height="36" viewBox="0 0 36 36" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" style="flex-shrink:0;display:block;">
-  <rect width="36" height="36" rx="10" fill="#18181B"/>
-  <path d="M22 4H30C31.1046 4 32 4.89543 32 6V14C26.4772 14 22 9.52285 22 4Z" fill="#E85D3F" fill-opacity="0.24"/>
-  <path d="M18 9L27 25H9L18 9Z" stroke="#FFFFFF" stroke-width="1.8" stroke-linejoin="round"/>
-  <path d="M12.5 19L23.5 15.5" stroke="#E85D3F" stroke-width="2" stroke-linecap="round"/>
-  <circle cx="18" cy="9" r="2.2" fill="#F59E0B"/>
-  <circle cx="9.5" cy="25" r="2.2" fill="#FFFFFF"/>
-  <circle cx="26.5" cy="25" r="2.2" fill="#E85D3F"/>
+BRAND_LOGO_SVG = """<svg width="38" height="38" viewBox="0 0 40 40" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" style="flex-shrink:0;display:block;">
+  <rect width="40" height="40" rx="12" fill="#0F1714" stroke="#34D399" stroke-opacity="0.38" stroke-width="1.2"/>
+  <circle cx="20" cy="20" r="10" fill="#10B981" fill-opacity="0.18"/>
+  <path d="M20 10L29 26.5H11L20 10Z" stroke="#E6FBF2" stroke-width="1.8" stroke-linejoin="round"/>
+  <path d="M13.5 21L26.5 16.5" stroke="#34D399" stroke-width="2" stroke-linecap="round"/>
+  <circle cx="20" cy="10" r="2.4" fill="#34D399"/>
+  <circle cx="11" cy="26.5" r="2.2" fill="#E6FBF2"/>
+  <circle cx="29" cy="26.5" r="2.2" fill="#10B981"/>
 </svg>"""
 
 
@@ -27,596 +38,462 @@ def inject_custom_css() -> None:
         @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Source+Code+Pro:wght@500;600&display=swap');
 
         :root {
-            --bg-cream: #FCF9F4;
-            --surface-white: #FFFFFF;
-            --surface-low: #F6F3EE;
-            --surface-track: #F0EDE9;
-            --surface-high: #EBE8E3;
-            --outline-variant: #DFDCD6;
-            --ink-primary: #18181B;
-            --ink-body: #1C1C19;
-            --ink-muted: #47464B;
-            --coral: #E85D3F;
-            --coral-soft: #FFEDE9;
-            --coral-on-soft: #680F00;
-            --amber: #F59E0B;
-            --amber-soft: #FEF3C7;
-            --amber-on-soft: #78350F;
-            --bento-lavender: #F3EFFE;
-            --bento-lavender-ink: #2E1F5E;
-            --bento-rose: #FDF0F4;
-            --bento-rose-ink: #5E1930;
-            --bento-mint: #ECF7F1;
-            --bento-mint-ink: #13472C;
-            --bento-coral: #FFF1EC;
-            --bento-coral-ink: #631B08;
-            --success: #15803D;
-            --success-bg: #DCFCE7;
-            --success-ink: #14532D;
-            --shadow-card: 0 8px 24px -8px rgba(28, 28, 25, 0.06);
-            --shadow-dock: 0 12px 32px -4px rgba(24, 24, 27, 0.28);
-            --radius-xl: 24px;
-            --radius-lg: 20px;
-            --radius-md: 16px;
-            --radius-sm: 12px;
+            --bg-canvas: #090E0C;
+            --surface-1: #101714;
+            --surface-2: #151F1B;
+            --surface-3: #1C2923;
+            --border-subtle: rgba(255, 255, 255, 0.09);
+            --border-emerald: rgba(52, 211, 153, 0.28);
+            --emerald: #10B981;
+            --emerald-bright: #34D399;
+            --emerald-soft: rgba(16, 185, 129, 0.14);
+            --coral-warn: #FB7185;
+            --coral-soft: rgba(251, 113, 133, 0.14);
+            --amber: #FBBF24;
+            --text-primary: #F3FAF6;
+            --text-secondary: #A9C2B6;
+            --text-muted: #7C968A;
+            --radius-xl: 22px;
+            --radius-lg: 16px;
+            --radius-md: 12px;
             --radius-pill: 9999px;
         }
 
-        html, body, [class*="css"], .stApp {
-            font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif !important;
-            color: var(--ink-body);
+        /* Apply font safely WITHOUT breaking Streamlit's icon fonts */
+        html, body, .stApp, .stMarkdown, .stText, p, li, label, input, textarea, button, h1, h2, h3, h4 {
+            font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
         }
-
-        code, pre, .stCode, [data-testid="stCode"] {
+        code, pre, [data-testid="stCode"] code {
             font-family: 'Source Code Pro', monospace !important;
         }
 
-        /* Warm editorial cream background with soft atmospheric washes */
+        /* Studyloop Obsidian-Forest Canvas with luminous emerald glow */
         .stApp {
             background:
-                radial-gradient(ellipse 68% 42% at 6% 0%, rgba(243, 239, 254, 0.85), transparent 60%),
-                radial-gradient(ellipse 56% 38% at 96% 4%, rgba(255, 237, 233, 0.78), transparent 58%),
-                radial-gradient(ellipse 46% 32% at 50% 98%, rgba(236, 247, 241, 0.65), transparent 60%),
-                var(--bg-cream);
+                radial-gradient(ellipse 65% 40% at 50% 0%, rgba(16, 185, 129, 0.17), transparent 62%),
+                radial-gradient(ellipse 40% 30% at 8% 12%, rgba(52, 211, 153, 0.08), transparent 60%),
+                radial-gradient(ellipse 40% 30% at 92% 18%, rgba(16, 185, 129, 0.07), transparent 60%),
+                var(--bg-canvas) !important;
+            color: var(--text-primary);
         }
 
-        /* Hide default Streamlit chrome spacing / footer clutter */
-        #MainMenu { visibility: hidden; }
-        footer { visibility: hidden; }
+        /* Keep Streamlit header transparent but do NOT shrink it to avoid overlap */
         header[data-testid="stHeader"] {
-            background: transparent !important;
-            height: 2.2rem !important;
+            background: rgba(9, 14, 12, 0.65) !important;
+            backdrop-filter: blur(8px);
         }
+        #MainMenu, footer { visibility: hidden; }
 
         .block-container {
-            max-width: 1160px !important;
-            padding-top: 0.75rem !important;
-            padding-bottom: 4.5rem !important;
+            max-width: 1080px !important;
+            padding-top: 3.2rem !important;
+            padding-bottom: 3.5rem !important;
             padding-left: 1.5rem !important;
             padding-right: 1.5rem !important;
         }
 
-        /* Sidebar styling */
-        section[data-testid="stSidebar"] {
-            background: var(--surface-low) !important;
-            border-right: 1px solid var(--outline-variant) !important;
+        /* Fix markdown text spacing so nothing ever looks overlined or stacked */
+        .stMarkdown p, .stMarkdown li {
+            line-height: 1.6 !important;
+            color: var(--text-primary);
         }
-        section[data-testid="stSidebar"] * {
-            font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif !important;
+        .stMarkdown h1, .stMarkdown h2, .stMarkdown h3, .stMarkdown h4 {
+            color: var(--text-primary) !important;
+            line-height: 1.28 !important;
+            letter-spacing: -0.02em;
+            margin-top: 0.4rem !important;
+            margin-bottom: 0.5rem !important;
+        }
+        [data-testid="stCaptionContainer"] p,
+        .stCaption {
+            color: var(--text-muted) !important;
+            line-height: 1.45 !important;
+        }
+        hr {
+            border-color: var(--border-subtle) !important;
+            margin: 1.25rem 0 !important;
         }
 
-        /* Top Navigation Bar (Desktop & Mobile) */
-        .vcd-topbar {
-            background: rgba(255, 255, 255, 0.88);
-            backdrop-filter: blur(12px);
-            -webkit-backdrop-filter: blur(12px);
-            border: 1px solid var(--outline-variant);
-            border-radius: var(--radius-pill);
-            padding: 0.55rem 0.75rem 0.55rem 0.65rem;
-            margin-bottom: 1.25rem;
+        /* Sidebar */
+        section[data-testid="stSidebar"] {
+            background: #0D1411 !important;
+            border-right: 1px solid var(--border-subtle) !important;
+        }
+
+        /* Brand Header Strip */
+        .sl-brand-row {
             display: flex;
             align-items: center;
             justify-content: space-between;
-            gap: 0.75rem;
-            box-shadow: var(--shadow-card);
+            gap: 12px;
+            padding: 0.35rem 0 0.75rem 0;
+            border-bottom: 1px solid var(--border-subtle);
+            margin-bottom: 0.9rem;
+            flex-wrap: wrap;
         }
-        .vcd-brand {
+        .sl-brand-left {
             display: flex;
             align-items: center;
-            gap: 0.65rem;
-            min-width: 0;
+            gap: 12px;
         }
-        .vcd-wordmark-desktop {
-            font-size: 0.96rem;
+        .sl-wordmark {
+            font-size: 1.05rem;
             font-weight: 800;
             letter-spacing: -0.02em;
-            color: var(--ink-primary);
-            white-space: nowrap;
+            color: var(--text-primary);
+            line-height: 1.2;
         }
-        .vcd-wordmark-mobile {
-            display: none;
-            font-size: 0.95rem;
-            font-weight: 800;
-            letter-spacing: -0.02em;
-            color: var(--ink-primary);
-        }
-        .vcd-nav-pills {
-            display: flex;
-            align-items: center;
-            gap: 4px;
-            background: var(--surface-track);
-            border-radius: var(--radius-pill);
-            padding: 4px;
-        }
-        .vcd-nav-pill {
-            font-size: 0.8rem;
+        .sl-subword {
+            font-size: 0.74rem;
             font-weight: 600;
-            color: var(--ink-muted);
-            padding: 0.34rem 0.85rem;
-            border-radius: var(--radius-pill);
-            white-space: nowrap;
-            text-decoration: none;
-        }
-        .vcd-nav-pill.active {
-            background: var(--ink-primary);
-            color: #FFFFFF;
-            font-weight: 700;
-        }
-        .vcd-status-pill {
-            display: inline-flex;
+            color: var(--emerald-bright);
+            display: flex;
             align-items: center;
             gap: 6px;
-            background: var(--bento-mint);
-            color: var(--bento-mint-ink);
-            border: 1px solid rgba(21, 128, 61, 0.22);
-            border-radius: var(--radius-pill);
-            padding: 0.36rem 0.85rem;
-            font-size: 0.74rem;
-            font-weight: 700;
-            white-space: nowrap;
+            margin-top: 2px;
         }
-        .vcd-status-dot {
+        .sl-dot {
             width: 7px;
             height: 7px;
             border-radius: 50%;
-            background: var(--success);
+            background: var(--emerald-bright);
+            box-shadow: 0 0 8px var(--emerald-bright);
             display: inline-block;
         }
-
-        /* Editorial Hero Section */
-        .vcd-hero {
-            display: flex;
-            align-items: flex-end;
-            justify-content: space-between;
-            gap: 1.5rem;
-            margin: 0.35rem 0 1.25rem 0;
-            flex-wrap: wrap;
-        }
-        .vcd-eyebrow {
+        .sl-streak-pill {
             display: inline-flex;
             align-items: center;
-            gap: 6px;
-            background: var(--coral-soft);
-            color: var(--coral-on-soft);
-            font-size: 0.76rem;
-            font-weight: 700;
-            padding: 0.28rem 0.8rem;
+            gap: 7px;
+            background: var(--emerald-soft);
+            border: 1px solid var(--border-emerald);
+            color: var(--emerald-bright);
             border-radius: var(--radius-pill);
-            margin-bottom: 0.65rem;
-            border: 1px solid rgba(232, 93, 63, 0.22);
-        }
-        .vcd-hero-title {
-            font-size: 42px;
-            font-weight: 800;
-            line-height: 1.12;
-            letter-spacing: -0.03em;
-            color: var(--ink-primary);
-            margin: 0;
-        }
-        .vcd-hero-accent {
-            color: var(--coral);
-        }
-        .vcd-hero-sub {
-            font-size: 1rem;
-            color: var(--ink-muted);
-            line-height: 1.5;
-            margin: 0.55rem 0 0 0;
-            max-width: 600px;
-        }
-        .vcd-streak-card {
-            background: var(--surface-white);
-            border: 1px solid var(--outline-variant);
-            border-radius: var(--radius-lg);
-            padding: 0.85rem 1.15rem;
-            box-shadow: var(--shadow-card);
-            min-width: 215px;
-        }
-        .vcd-streak-top {
-            display: flex;
-            align-items: center;
-            justify-content: space-between;
-            gap: 8px;
-            font-size: 0.75rem;
+            padding: 0.38rem 0.95rem;
+            font-size: 0.78rem;
             font-weight: 700;
-            color: var(--ink-muted);
-            margin-bottom: 0.35rem;
-        }
-        .vcd-streak-badge {
-            background: var(--amber-soft);
-            color: var(--amber-on-soft);
-            padding: 2px 8px;
-            border-radius: var(--radius-pill);
-            font-size: 0.72rem;
-            font-weight: 700;
+            white-space: nowrap;
             font-variant-numeric: tabular-nums;
         }
-        .vcd-stars {
-            font-size: 1.15rem;
-            letter-spacing: 3px;
-            color: var(--amber);
-            line-height: 1;
+
+        /* Centered Luminous Emerald Orb Hero (Ref 2 + Ref 4 Studyloop) */
+        .sl-hero {
+            text-align: center;
+            padding: 1.1rem 0.5rem 1.25rem 0.5rem;
+            max-width: 720px;
+            margin: 0 auto;
+        }
+        .sl-orb-wrap {
+            display: flex;
+            justify-content: center;
+            margin-bottom: 1rem;
+        }
+        .sl-orb {
+            width: 68px;
+            height: 68px;
+            border-radius: 50%;
+            background: radial-gradient(circle at 35% 30%, #A7F3D0 0%, #34D399 38%, #059669 78%, #064E3B 100%);
+            box-shadow:
+                0 0 38px rgba(16, 185, 129, 0.55),
+                0 0 85px rgba(16, 185, 129, 0.22),
+                inset 0 -6px 14px rgba(0, 0, 0, 0.28);
+            position: relative;
+        }
+        .sl-orb::after {
+            content: "";
+            position: absolute;
+            inset: -11px;
+            border-radius: 50%;
+            border: 1px solid rgba(52, 211, 153, 0.22);
+        }
+        .sl-eyebrow {
+            font-size: 0.74rem;
+            font-weight: 700;
+            letter-spacing: 0.14em;
+            text-transform: uppercase;
+            color: var(--emerald-bright);
+            margin-bottom: 0.45rem;
+        }
+        .sl-hero-title {
+            font-size: clamp(1.75rem, 4.2vw, 2.75rem);
+            font-weight: 800;
+            line-height: 1.16;
+            letter-spacing: -0.03em;
+            color: var(--text-primary);
+            margin: 0;
+        }
+        .sl-hero-sub {
+            font-size: 0.96rem;
+            line-height: 1.55;
+            color: var(--text-secondary);
+            margin: 0.6rem auto 0 auto;
+            max-width: 560px;
         }
 
-        /* 4-Column Pastel Bento KPI Grid */
-        .vcd-kpi-grid {
+        /* Elevated Dark Surface Containers */
+        div[data-testid="stVerticalBlockBorderWrapper"] {
+            background: var(--surface-1) !important;
+            border: 1px solid var(--border-subtle) !important;
+            border-radius: var(--radius-xl) !important;
+            padding: 1.15rem 1.25rem !important;
+            margin-bottom: 0.9rem !important;
+        }
+
+        /* Dark Progress / KPI Cards (Ref 4 bottom row) */
+        .sl-kpi-grid {
             display: grid;
             grid-template-columns: repeat(4, minmax(0, 1fr));
-            gap: 14px;
-            margin-bottom: 1.35rem;
+            gap: 12px;
+            margin: 0.85rem 0 1.25rem 0;
         }
-        .vcd-kpi {
+        .sl-kpi {
+            background: var(--surface-1);
+            border: 1px solid var(--border-subtle);
             border-radius: var(--radius-lg);
-            padding: 1rem 1.15rem;
-            border: 1px solid rgba(28, 28, 25, 0.06);
-            transition: transform 120ms ease-out;
+            padding: 0.95rem 1.05rem;
         }
-        .vcd-kpi:hover { transform: translateY(-2px); }
-        .vcd-kpi.lavender { background: var(--bento-lavender); color: var(--bento-lavender-ink); }
-        .vcd-kpi.coral    { background: var(--bento-coral);    color: var(--bento-coral-ink); }
-        .vcd-kpi.mint     { background: var(--bento-mint);     color: var(--bento-mint-ink); }
-        .vcd-kpi.rose     { background: var(--bento-rose);     color: var(--bento-rose-ink); }
-        .vcd-kpi-label {
-            font-size: 0.76rem;
+        .sl-kpi-label {
+            font-size: 0.72rem;
             font-weight: 700;
-            opacity: 0.85;
-            margin-bottom: 0.3rem;
+            text-transform: uppercase;
+            letter-spacing: 0.06em;
+            color: var(--text-muted);
+            margin-bottom: 0.35rem;
         }
-        .vcd-kpi-value {
-            font-size: 1.75rem;
+        .sl-kpi-val {
+            font-size: 1.5rem;
             font-weight: 800;
-            letter-spacing: -0.025em;
-            line-height: 1.1;
+            color: var(--text-primary);
+            line-height: 1.15;
             font-variant-numeric: tabular-nums;
         }
-        .vcd-kpi-foot {
-            font-size: 0.72rem;
+        .sl-kpi-accent {
+            font-size: 0.75rem;
             font-weight: 600;
-            opacity: 0.72;
-            margin-top: 0.25rem;
+            color: var(--emerald-bright);
+            margin-top: 0.3rem;
         }
 
-        /* Main Elevated White Containers */
-        div[data-testid="stVerticalBlockBorderWrapper"] {
-            background: var(--surface-white) !important;
-            border: 1px solid var(--outline-variant) !important;
-            border-radius: var(--radius-xl) !important;
-            box-shadow: var(--shadow-card) !important;
-            padding: 1.25rem 1.35rem !important;
-            margin-bottom: 1rem !important;
+        /* Styled Content Cards */
+        .sl-card {
+            background: var(--surface-1);
+            border: 1px solid var(--border-subtle);
+            border-radius: var(--radius-lg);
+            padding: 1.15rem 1.25rem;
+            margin-bottom: 0.85rem;
         }
-
-        /* Custom content cards */
-        .vcd-card {
-            background: var(--surface-white);
-            border: 1px solid var(--outline-variant);
-            border-radius: var(--radius-xl);
-            padding: 1.2rem 1.35rem;
-            margin-bottom: 0.9rem;
-            box-shadow: var(--shadow-card);
+        .sl-card.emerald {
+            background: linear-gradient(135deg, rgba(16, 185, 129, 0.14), rgba(16, 23, 20, 0.95));
+            border-color: var(--border-emerald);
         }
-        .vcd-card.lavender { background: var(--bento-lavender); border-color: rgba(46, 31, 94, 0.08); box-shadow: none; }
-        .vcd-card.coral    { background: var(--bento-coral);    border-color: rgba(99, 27, 8, 0.08);  box-shadow: none; }
-        .vcd-card.mint     { background: var(--bento-mint);     border-color: rgba(19, 71, 44, 0.08); box-shadow: none; }
-        .vcd-card.rose     { background: var(--bento-rose);     border-color: rgba(94, 25, 48, 0.08); box-shadow: none; }
-        .vcd-card.cream    { background: var(--surface-low);    border-color: var(--outline-variant); box-shadow: none; }
-
-        .vcd-card-kicker {
+        .sl-card.warn {
+            background: var(--coral-soft);
+            border-color: rgba(251, 113, 133, 0.32);
+        }
+        .sl-card-kicker {
             font-size: 0.72rem;
             font-weight: 800;
+            letter-spacing: 0.08em;
             text-transform: uppercase;
-            letter-spacing: 0.05em;
-            opacity: 0.72;
-            margin-bottom: 0.3rem;
+            color: var(--emerald-bright);
+            margin-bottom: 0.35rem;
         }
-        .vcd-card-title {
-            font-size: 1.12rem;
+        .sl-card.warn .sl-card-kicker {
+            color: #FDA4AF;
+        }
+        .sl-card-title {
+            font-size: 1.08rem;
             font-weight: 800;
-            letter-spacing: -0.015em;
-            color: var(--ink-primary);
+            color: var(--text-primary);
+            line-height: 1.3;
             margin: 0 0 0.35rem 0;
         }
-        .vcd-card-headline {
-            font-size: 1.03rem;
-            font-weight: 600;
-            line-height: 1.55;
-            color: var(--ink-body);
+        .sl-card-body {
+            font-size: 0.96rem;
+            line-height: 1.6;
+            color: var(--text-primary);
             margin: 0;
         }
 
-        /* Pill Chips */
-        .vcd-chips {
+        /* Chips */
+        .sl-chips {
             display: flex;
             flex-wrap: wrap;
-            gap: 7px;
+            gap: 8px;
             margin: 0.4rem 0 0.9rem 0;
         }
-        .vcd-chip {
+        .sl-chip {
             display: inline-flex;
             align-items: center;
-            gap: 5px;
-            padding: 0.3rem 0.8rem;
+            padding: 0.28rem 0.78rem;
             border-radius: var(--radius-pill);
             font-size: 0.75rem;
             font-weight: 700;
-            background: var(--surface-low);
-            border: 1px solid var(--outline-variant);
-            color: var(--ink-body);
+            line-height: 1.3;
+            background: var(--surface-2);
+            border: 1px solid var(--border-subtle);
+            color: var(--text-secondary);
         }
-        .vcd-chip.dark {
-            background: var(--ink-primary);
-            color: #FFFFFF;
-            border-color: var(--ink-primary);
+        .sl-chip.emerald {
+            background: var(--emerald-soft);
+            border-color: var(--border-emerald);
+            color: var(--emerald-bright);
         }
-        .vcd-chip.coral {
+        .sl-chip.coral {
             background: var(--coral-soft);
-            color: var(--coral-on-soft);
-            border-color: rgba(232, 93, 63, 0.28);
+            border-color: rgba(251, 113, 133, 0.32);
+            color: #FDA4AF;
         }
-        .vcd-chip.lilac {
-            background: var(--bento-lavender);
-            color: var(--bento-lavender-ink);
-            border-color: rgba(46, 31, 94, 0.14);
-        }
-        .vcd-chip.mint {
-            background: var(--bento-mint);
-            color: var(--bento-mint-ink);
-            border-color: rgba(19, 71, 44, 0.16);
+        .sl-chip.amber {
+            background: rgba(251, 191, 36, 0.14);
+            border-color: rgba(251, 191, 36, 0.32);
+            color: #FDE68A;
         }
 
-        /* Obsidian Primary Pill Buttons & Secondary Pills */
+        /* Buttons — real interactive pills with crisp contrast */
         .stButton > button,
         .stDownloadButton > button {
             border-radius: var(--radius-pill) !important;
             font-weight: 700 !important;
-            font-size: 0.88rem !important;
-            border: 1px solid var(--outline-variant) !important;
-            background: var(--surface-white) !important;
-            color: var(--ink-primary) !important;
-            padding: 0.52rem 1.2rem !important;
-            transition: transform 120ms ease-out, background 120ms ease-out, border-color 120ms ease-out !important;
-        }
-        .stButton > button[kind="primary"] {
-            background: var(--ink-primary) !important;
-            color: #FFFFFF !important;
-            border-color: var(--ink-primary) !important;
-            box-shadow: 0 6px 16px -6px rgba(24, 24, 27, 0.42) !important;
-        }
-        .stButton > button[kind="primary"]:hover {
-            background: var(--coral) !important;
-            border-color: var(--coral) !important;
-            transform: translateY(-1px);
+            font-size: 0.86rem !important;
+            line-height: 1.25 !important;
+            min-height: 2.55rem !important;
+            border: 1px solid var(--border-subtle) !important;
+            background: var(--surface-2) !important;
+            color: var(--text-primary) !important;
+            transition: background 0.15s ease, border-color 0.15s ease, transform 0.12s ease !important;
         }
         .stButton > button:hover,
         .stDownloadButton > button:hover {
-            border-color: var(--ink-primary) !important;
+            border-color: var(--emerald-bright) !important;
+            background: var(--surface-3) !important;
+            color: #FFFFFF !important;
+        }
+        .stButton > button[kind="primary"] {
+            background: var(--emerald) !important;
+            color: #052E1E !important;
+            border-color: var(--emerald-bright) !important;
+            box-shadow: 0 0 22px rgba(16, 185, 129, 0.32) !important;
+        }
+        .stButton > button[kind="primary"]:hover {
+            background: var(--emerald-bright) !important;
+            color: #022014 !important;
             transform: translateY(-1px);
         }
 
-        /* Inputs & Selects */
+        /* Form Inputs */
         .stTextArea textarea,
         .stTextInput input,
         .stSelectbox div[data-baseweb="select"] > div {
-            border-radius: var(--radius-sm) !important;
-            background: var(--surface-low) !important;
-            border: 1px solid var(--outline-variant) !important;
-            color: var(--ink-body) !important;
-            font-size: 0.92rem !important;
+            background: var(--surface-2) !important;
+            border: 1px solid var(--border-subtle) !important;
+            border-radius: var(--radius-md) !important;
+            color: var(--text-primary) !important;
         }
         .stTextArea textarea:focus,
         .stTextInput input:focus {
-            background: var(--surface-white) !important;
-            border-color: var(--coral) !important;
-            box-shadow: 0 0 0 3px rgba(232, 93, 63, 0.14) !important;
+            border-color: var(--emerald-bright) !important;
+            box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.18) !important;
+        }
+        .stTextArea label, .stTextInput label, .stSelectbox label, .stFileUploader label {
+            color: var(--text-secondary) !important;
+            font-weight: 600 !important;
+            font-size: 0.82rem !important;
+            margin-bottom: 0.25rem !important;
         }
 
-        /* Segmented Pill Radio (Input Selector) */
-        div[data-testid="stRadio"] > div[role="radiogroup"] {
-            gap: 6px;
+        /* Quiz & Radio Readability */
+        div[data-testid="stRadio"] label p {
+            color: var(--text-primary) !important;
+            font-size: 0.92rem !important;
+            line-height: 1.45 !important;
         }
 
-        /* Obsidian Segmented Output Tabs */
-        .stTabs [data-baseweb="tab-list"] {
-            background: var(--surface-track);
-            border: 1px solid var(--outline-variant);
-            border-radius: var(--radius-pill);
-            padding: 5px;
-            gap: 4px;
-            overflow-x: auto;
-            flex-wrap: nowrap;
-            scrollbar-width: none;
+        /* Tables */
+        [data-testid="stTable"] table {
+            background: var(--surface-1) !important;
+            color: var(--text-primary) !important;
+            border-radius: var(--radius-md) !important;
+            overflow: hidden;
         }
-        .stTabs [data-baseweb="tab-list"]::-webkit-scrollbar { display: none; }
-        .stTabs [data-baseweb="tab"] {
-            border-radius: var(--radius-pill) !important;
-            font-weight: 700 !important;
-            font-size: 0.85rem !important;
-            padding: 0.48rem 1.15rem !important;
-            color: var(--ink-muted) !important;
-            white-space: nowrap !important;
-            border: none !important;
-            background: transparent !important;
-            transition: background 120ms ease-out, color 120ms ease-out !important;
+        [data-testid="stTable"] th {
+            background: var(--surface-2) !important;
+            color: var(--emerald-bright) !important;
         }
-        .stTabs [aria-selected="true"] {
-            background: var(--ink-primary) !important;
-            color: #FFFFFF !important;
-        }
-        .stTabs [data-baseweb="tab-highlight"],
-        .stTabs [data-baseweb="tab-border"] {
-            display: none !important;
+        [data-testid="stTable"] td {
+            border-color: var(--border-subtle) !important;
+            color: var(--text-primary) !important;
         }
 
-        /* Semantic Quiz Feedback Cards */
-        .vcd-feedback-ok {
-            background: var(--success-bg);
-            color: var(--success-ink);
-            border: 1px solid rgba(21, 128, 61, 0.28);
+        /* Quiz Feedback Banners */
+        .sl-feedback-ok {
+            background: var(--emerald-soft);
+            border: 1px solid var(--border-emerald);
             border-radius: var(--radius-md);
             padding: 0.8rem 1rem;
             margin-top: 0.55rem;
+            color: #D1FAE5;
             font-size: 0.9rem;
-            line-height: 1.45;
-        }
-        .vcd-feedback-err {
-            background: var(--coral-soft);
-            color: var(--coral-on-soft);
-            border: 1px solid rgba(232, 93, 63, 0.35);
-            border-radius: var(--radius-md);
-            padding: 0.8rem 1rem;
-            margin-top: 0.55rem;
-            font-size: 0.9rem;
-            line-height: 1.45;
-        }
-
-        /* Caveat Card */
-        .vcd-caveat {
-            background: var(--bento-rose);
-            color: var(--bento-rose-ink);
-            border-left: 4px solid var(--coral);
-            border-radius: var(--radius-sm);
-            padding: 0.9rem 1.1rem;
-            font-size: 0.92rem;
             line-height: 1.5;
-            margin-top: 0.85rem;
+        }
+        .sl-feedback-err {
+            background: var(--coral-soft);
+            border: 1px solid rgba(251, 113, 133, 0.35);
+            border-radius: var(--radius-md);
+            padding: 0.8rem 1rem;
+            margin-top: 0.55rem;
+            color: #FFE4E6;
+            font-size: 0.9rem;
+            line-height: 1.5;
         }
 
         /* Flashcard */
-        .vcd-flashcard {
-            background: var(--surface-white);
-            border: 1px solid var(--outline-variant);
+        .sl-flashcard {
+            background: var(--surface-1);
+            border: 1px solid var(--border-subtle);
             border-radius: var(--radius-lg);
             padding: 1.05rem 1.15rem;
-            box-shadow: var(--shadow-card);
-            height: 100%;
+            margin-bottom: 0.7rem;
         }
-        .vcd-fc-front {
+        .sl-fc-front {
             font-weight: 800;
             font-size: 0.98rem;
-            color: var(--ink-primary);
+            color: var(--emerald-bright);
             margin-bottom: 0.35rem;
+            line-height: 1.3;
         }
-        .vcd-fc-back {
-            font-size: 0.87rem;
-            color: var(--ink-muted);
-            line-height: 1.5;
-        }
-
-        /* Mobile Floating Obsidian Navigation Dock */
-        .vcd-mobile-dock {
-            display: none;
+        .sl-fc-back {
+            font-size: 0.89rem;
+            color: var(--text-secondary);
+            line-height: 1.55;
         }
 
-        /* Responsive Mobile Rules (390px - 768px) */
+        /* Mobile Optimization */
         @media (max-width: 768px) {
             .block-container {
-                padding-top: 0.45rem !important;
-                padding-bottom: 6.2rem !important;
+                padding-top: 3rem !important;
                 padding-left: 0.85rem !important;
                 padding-right: 0.85rem !important;
+                padding-bottom: 3rem !important;
             }
-            .vcd-wordmark-desktop,
-            .vcd-nav-pills {
-                display: none !important;
+            .sl-hero {
+                padding: 0.65rem 0.25rem 0.9rem 0.25rem;
             }
-            .vcd-wordmark-mobile {
-                display: inline-block !important;
+            .sl-orb {
+                width: 56px;
+                height: 56px;
             }
-            .vcd-topbar {
-                padding: 0.45rem 0.6rem;
-                margin-bottom: 0.85rem;
-            }
-            .vcd-hero {
-                flex-direction: column;
-                align-items: flex-start;
-                gap: 0.85rem;
-                margin-bottom: 1rem;
-            }
-            .vcd-hero-title {
-                font-size: 28px;
-                line-height: 1.18;
-                letter-spacing: -0.025em;
-            }
-            .vcd-hero-sub {
-                font-size: 0.9rem;
-            }
-            .vcd-streak-card {
-                width: 100%;
-            }
-            .vcd-kpi-grid {
+            .sl-kpi-grid {
                 grid-template-columns: repeat(2, minmax(0, 1fr));
-                gap: 10px;
-                margin-bottom: 1rem;
+                gap: 9px;
             }
-            .vcd-kpi {
-                padding: 0.85rem 0.95rem;
+            .sl-kpi {
+                padding: 0.8rem 0.85rem;
             }
-            .vcd-kpi-value {
-                font-size: 1.4rem;
+            .sl-kpi-val {
+                font-size: 1.25rem;
             }
             div[data-testid="stVerticalBlockBorderWrapper"] {
-                padding: 0.95rem 0.95rem !important;
-                border-radius: 20px !important;
-            }
-            .stTabs [data-baseweb="tab"] {
-                font-size: 0.78rem !important;
-                padding: 0.42rem 0.82rem !important;
-            }
-            .vcd-mobile-dock {
-                display: flex;
-                position: fixed;
-                bottom: 14px;
-                left: 50%;
-                transform: translateX(-50%);
-                z-index: 9999;
-                background: var(--ink-primary);
-                color: #FFFFFF;
-                border-radius: var(--radius-pill);
-                padding: 7px 14px;
-                gap: 18px;
-                align-items: center;
-                box-shadow: var(--shadow-dock);
-                border: 1px solid rgba(255, 255, 255, 0.12);
-            }
-            .vcd-dock-item {
-                display: flex;
-                flex-direction: column;
-                align-items: center;
-                font-size: 0.65rem;
-                font-weight: 700;
-                color: rgba(255, 255, 255, 0.68);
-                letter-spacing: 0.01em;
-                text-decoration: none;
-                gap: 1px;
-            }
-            .vcd-dock-item.active {
-                color: #FFFFFF;
-            }
-            .vcd-dock-dot {
-                font-size: 0.95rem;
-                line-height: 1;
-            }
-            .vcd-dock-item.active .vcd-dock-dot {
-                color: var(--coral);
+                padding: 0.9rem 0.9rem !important;
             }
         }
         </style>
@@ -625,48 +502,33 @@ def inject_custom_css() -> None:
     )
 
 
-def render_topbar(model_status: str = "Qwen-First · Free") -> None:
+def render_brand_header(status_label: str, analyzed_count: int) -> None:
+    streak_txt = f"{analyzed_count} session{'s' if analyzed_count != 1 else ''}"
     st.markdown(
         f"""
-        <div class="vcd-topbar">
-            <div class="vcd-brand">
+        <div class="sl-brand-row">
+            <div class="sl-brand-left">
                 {BRAND_LOGO_SVG}
-                <span class="vcd-wordmark-desktop">Visual Concept Deconstructor</span>
-                <span class="vcd-wordmark-mobile">Deconstruct</span>
+                <div>
+                    <div class="sl-wordmark">Visual Concept Deconstructor</div>
+                    <div class="sl-subword"><span class="sl-dot"></span><span>{html.escape(status_label)}</span></div>
+                </div>
             </div>
-            <div class="vcd-nav-pills">
-                <span class="vcd-nav-pill active">Workspace</span>
-                <span class="vcd-nav-pill">Study Pack</span>
-                <span class="vcd-nav-pill">Free Models</span>
-            </div>
-            <div class="vcd-status-pill">
-                <span class="vcd-status-dot"></span>
-                <span>{html.escape(model_status)}</span>
-            </div>
+            <div class="sl-streak-pill">⚡ {html.escape(streak_txt)}</div>
         </div>
         """,
         unsafe_allow_html=True,
     )
 
 
-def render_hero(analyzed_count: int) -> None:
-    stars_filled = min(5, max(1, analyzed_count))
-    stars_html = ("★" * stars_filled) + (f"<span style='opacity:0.25'>{'★' * (5 - stars_filled)}</span>")
+def render_hero() -> None:
     st.markdown(
-        f"""
-        <div class="vcd-hero">
-            <div>
-                <div class="vcd-eyebrow">✦ AI Study Companion · Mobile &amp; Desktop</div>
-                <h1 class="vcd-hero-title">Deconstruct anything into<br/><span class="vcd-hero-accent">visual understanding.</span></h1>
-                <p class="vcd-hero-sub">Paste a question, upload a textbook photo, or drop a PDF — get an adaptive explanation, interactive diagram, real-world analogy, and misconception quiz in under 30 seconds.</p>
-            </div>
-            <div class="vcd-streak-card">
-                <div class="vcd-streak-top">
-                    <span>Study Streak</span>
-                    <span class="vcd-streak-badge">{analyzed_count} session{"s" if analyzed_count != 1 else ""}</span>
-                </div>
-                <div class="vcd-stars">{stars_html}</div>
-            </div>
+        """
+        <div class="sl-hero">
+            <div class="sl-orb-wrap"><div class="sl-orb"></div></div>
+            <div class="sl-eyebrow">AI Study Companion · Mobile &amp; Desktop</div>
+            <h1 class="sl-hero-title">What do you want to master today?</h1>
+            <p class="sl-hero-sub">Ask a question, upload a textbook photo, or drop a PDF — get a tailored explanation, interactive diagram, analogy, quiz, and flashcards in seconds.</p>
         </div>
         """,
         unsafe_allow_html=True,
@@ -676,26 +538,26 @@ def render_hero(analyzed_count: int) -> None:
 def render_kpi_row(analyzed_count: int, concepts_count: int, quiz_score: str, elapsed: str) -> None:
     st.markdown(
         f"""
-        <div class="vcd-kpi-grid">
-            <div class="vcd-kpi lavender">
-                <div class="vcd-kpi-label">Topics Analyzed</div>
-                <div class="vcd-kpi-value">{analyzed_count}</div>
-                <div class="vcd-kpi-foot">This session</div>
+        <div class="sl-kpi-grid">
+            <div class="sl-kpi">
+                <div class="sl-kpi-label">Topics Studied</div>
+                <div class="sl-kpi-val">{analyzed_count}</div>
+                <div class="sl-kpi-accent">Active session</div>
             </div>
-            <div class="vcd-kpi coral">
-                <div class="vcd-kpi-label">Concepts Mapped</div>
-                <div class="vcd-kpi-value">{concepts_count}</div>
-                <div class="vcd-kpi-foot">Structured graph</div>
+            <div class="sl-kpi">
+                <div class="sl-kpi-label">Concepts Mapped</div>
+                <div class="sl-kpi-val">{concepts_count}</div>
+                <div class="sl-kpi-accent">Graph ready</div>
             </div>
-            <div class="vcd-kpi mint">
-                <div class="vcd-kpi-label">Quiz Score</div>
-                <div class="vcd-kpi-value">{html.escape(quiz_score)}</div>
-                <div class="vcd-kpi-foot">Misconception check</div>
+            <div class="sl-kpi">
+                <div class="sl-kpi-label">Quiz Score</div>
+                <div class="sl-kpi-val">{html.escape(quiz_score)}</div>
+                <div class="sl-kpi-accent">Misconception check</div>
             </div>
-            <div class="vcd-kpi rose">
-                <div class="vcd-kpi-label">Last Run Time</div>
-                <div class="vcd-kpi-value">{html.escape(elapsed)}</div>
-                <div class="vcd-kpi-foot">Target &lt; 30s</div>
+            <div class="sl-kpi">
+                <div class="sl-kpi-label">Run Time</div>
+                <div class="sl-kpi-val">{html.escape(elapsed)}</div>
+                <div class="sl-kpi-accent">Target &lt; 30s</div>
             </div>
         </div>
         """,
@@ -704,25 +566,9 @@ def render_kpi_row(analyzed_count: int, concepts_count: int, quiz_score: str, el
 
 
 def render_chips(items: list[tuple[str, str]]) -> None:
-    """Render pill chips from (text, variant) tuples where variant in {'dark','coral','lilac','mint',''}."""
     spans = "".join(
-        f'<span class="vcd-chip {variant}">{html.escape(text)}</span>'
+        f'<span class="sl-chip {variant}">{html.escape(text)}</span>'
         for text, variant in items
         if text
     )
-    st.markdown(f'<div class="vcd-chips">{spans}</div>', unsafe_allow_html=True)
-
-
-def render_mobile_dock() -> None:
-    """Floating obsidian mobile navigation dock matching Stitch Mobile screens."""
-    st.markdown(
-        """
-        <nav class="vcd-mobile-dock" aria-label="Mobile Navigation">
-            <a class="vcd-dock-item active" href="#top"><span class="vcd-dock-dot">⌂</span><span>Home</span></a>
-            <a class="vcd-dock-item" href="#study-pack"><span class="vcd-dock-dot">◈</span><span>Map</span></a>
-            <a class="vcd-dock-item" href="#study-pack"><span class="vcd-dock-dot">◎</span><span>Quiz</span></a>
-            <a class="vcd-dock-item" href="#study-pack"><span class="vcd-dock-dot">▤</span><span>Cards</span></a>
-        </nav>
-        """,
-        unsafe_allow_html=True,
-    )
+    st.markdown(f'<div class="sl-chips">{spans}</div>', unsafe_allow_html=True)
