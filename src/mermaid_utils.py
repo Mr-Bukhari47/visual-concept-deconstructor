@@ -117,10 +117,25 @@ def build_fallback_mermaid(extraction: ExtractionResult) -> str:
     return "\n".join(lines)
 
 
-def render_mermaid_html(mermaid_code: str, height: int = 440) -> str:
-    """Interactive zoom/pan/downloadable Mermaid HTML component for Streamlit."""
+def render_mermaid_html(
+    mermaid_code: str,
+    height: int = 440,
+    dark_mode: bool = True,
+    accent: str = "#34D399",
+    bg: str = "#0B120F",
+    node_bg: str = "#15251E",
+    text_color: str = "#F3FAF6",
+) -> str:
+    """Interactive zoom/pan/downloadable Mermaid HTML component synced with the active theme."""
     safe_code = sanitize_mermaid(mermaid_code)
     code_json = json.dumps(safe_code)
+    toolbar_bg = "#151F1B" if dark_mode else "#F1F5F3"
+    border_col = "rgba(255,255,255,0.12)" if dark_mode else "rgba(15,23,42,0.12)"
+    btn_bg = "#1C2923" if dark_mode else "#FFFFFF"
+    btn_ink = "#F3FAF6" if dark_mode else "#0F172A"
+    primary_ink = "#042819" if dark_mode else "#FFFFFF"
+    muted_ink = "#8FA69B" if dark_mode else "#64748B"
+    mermaid_theme = "dark" if dark_mode else "base"
     return f"""<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -130,8 +145,8 @@ def render_mermaid_html(mermaid_code: str, height: int = 440) -> str:
   * {{ box-sizing: border-box; margin: 0; padding: 0; }}
   body {{
     font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-    background: #101714;
-    color: #F3FAF6;
+    background: {bg};
+    color: {text_color};
     overflow: hidden;
   }}
   .toolbar {{
@@ -140,15 +155,15 @@ def render_mermaid_html(mermaid_code: str, height: int = 440) -> str:
     justify-content: space-between;
     gap: 8px;
     padding: 8px 12px;
-    border-bottom: 1px solid rgba(255,255,255,0.09);
-    background: #151F1B;
+    border-bottom: 1px solid {border_col};
+    background: {toolbar_bg};
     flex-wrap: wrap;
   }}
   .btn-group {{ display: flex; gap: 6px; align-items: center; }}
   button {{
-    border: 1px solid rgba(255,255,255,0.14);
-    background: #1C2923;
-    color: #F3FAF6;
+    border: 1px solid {border_col};
+    background: {btn_bg};
+    color: {btn_ink};
     border-radius: 999px;
     padding: 5px 12px;
     font-size: 12px;
@@ -156,9 +171,8 @@ def render_mermaid_html(mermaid_code: str, height: int = 440) -> str:
     cursor: pointer;
     transition: all 0.15s ease;
   }}
-  button:hover {{ background: #34D399; color: #052E1E; border-color: #34D399; }}
-  button.primary {{ background: #10B981; color: #052E1E; border-color: #10B981; }}
-  button.primary:hover {{ background: #34D399; border-color: #34D399; }}
+  button:hover {{ background: {accent}; color: {primary_ink}; border-color: {accent}; }}
+  button.primary {{ background: {accent}; color: {primary_ink}; border-color: {accent}; }}
   .viewport {{
     width: 100%;
     height: {height - 50}px;
@@ -168,8 +182,8 @@ def render_mermaid_html(mermaid_code: str, height: int = 440) -> str:
     justify-content: center;
     padding: 16px;
     background:
-      radial-gradient(rgba(52, 211, 153, 0.16) 1px, transparent 1px),
-      #0B120F;
+      radial-gradient({accent}29 1px, transparent 1px),
+      {bg};
     background-size: 20px 20px;
   }}
   #diagram-wrap {{
@@ -183,13 +197,13 @@ def render_mermaid_html(mermaid_code: str, height: int = 440) -> str:
   }}
   .hint {{
     font-size: 11px;
-    color: #7C968A;
+    color: {muted_ink};
   }}
   .error-box {{
     padding: 16px;
     border-radius: 14px;
     background: rgba(251,113,133,0.16);
-    color: #FFE4E6;
+    color: {text_color};
     font-size: 13px;
     max-width: 90%;
   }}
@@ -238,18 +252,18 @@ def render_mermaid_html(mermaid_code: str, height: int = 440) -> str:
     mermaid.initialize({{
       startOnLoad: false,
       securityLevel: 'strict',
-      theme: 'dark',
+      theme: '{mermaid_theme}',
       themeVariables: {{
-        darkMode: true,
-        background: '#0B120F',
-        primaryColor: '#15251E',
-        primaryTextColor: '#F3FAF6',
-        primaryBorderColor: '#34D399',
-        lineColor: '#34D399',
-        secondaryColor: '#1C2923',
-        tertiaryColor: '#0F1A15',
-        nodeTextColor: '#F3FAF6',
-        edgeLabelBackground: '#101714',
+        darkMode: {str(dark_mode).lower()},
+        background: '{bg}',
+        primaryColor: '{node_bg}',
+        primaryTextColor: '{text_color}',
+        primaryBorderColor: '{accent}',
+        lineColor: '{accent}',
+        secondaryColor: '{toolbar_bg}',
+        tertiaryColor: '{bg}',
+        nodeTextColor: '{text_color}',
+        edgeLabelBackground: '{toolbar_bg}',
         fontFamily: 'Plus Jakarta Sans, -apple-system, BlinkMacSystemFont, sans-serif',
         fontSize: '14px'
       }}

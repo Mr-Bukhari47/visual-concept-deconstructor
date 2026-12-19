@@ -2,12 +2,12 @@
 base = "dark"
 primaryColor = "#10B981"
 backgroundColor = "#090E0C"
-secondaryBackgroundColor = "#111815"
+secondaryBackgroundColor = "#101714"
 textColor = "#F3FAF6"
 font = "sans serif"
 
 [server]
-maxUploadSize = 10
+maxUploadSize = 200
 headless = true
 
 [browser]

@@ -56,7 +56,7 @@ def process_image_bytes(raw_bytes: bytes, filename: str = "image") -> IngestedIn
         return IngestedInput(
             kind="image",
             filename=filename,
-            error="Image is larger than 8 MB. Please upload a smaller photo or crop the page.",
+            error="Image is larger than 200 MB. Please upload a smaller photo or crop the page.",
         )
     try:
         with Image.open(io.BytesIO(raw_bytes)) as img:
@@ -90,7 +90,7 @@ def process_pdf_bytes(raw_bytes: bytes, filename: str = "document.pdf") -> Inges
         return IngestedInput(
             kind="pdf",
             filename=filename,
-            error="PDF is larger than 10 MB. Please upload a shorter excerpt or a screenshot of the page.",
+            error="PDF is larger than 200 MB. Please upload a smaller file or a screenshot of the page.",
         )
     try:
         reader = PdfReader(io.BytesIO(raw_bytes))

@@ -25,6 +25,8 @@ from src.pipeline import (
 )
 from src.schemas import ConceptItem, StudyPack
 from src.ui import (
+    THEMES,
+    get_theme_tokens,
     inject_custom_css,
     render_brand_header,
     render_chips,
@@ -39,8 +41,6 @@ st.set_page_config(
     initial_sidebar_state="collapsed",
 )
 
-inject_custom_css()
-
 # --- Session State Initialization ---
 defaults = {
     "study_pack": None,
@@ -49,27 +49,37 @@ defaults = {
     "feedback_log": [],
     "api_key_override": "",
     "last_input_text": "",
-    "active_view": "workspace",       # "workspace" | "pack" | "models"
+    "active_view": "workspace",       # "workspace" | "pack" | "themes" | "models"
     "pack_section": "Explanation",    # "Explanation" | "Diagram" | "Analogy" | "Quiz" | "Flashcards"
     "preferred_model": "Auto (Qwen-first free)",
     "language": AUTO_OPTION,
     "level": AUTO_OPTION,
     "subject": AUTO_OPTION,
     "analogy_style": AUTO_OPTION,
+    "theme_id": "emerald",
+    "color_mode": "dark",             # "dark" | "light"
 }
 for k, v in defaults.items():
     if k not in st.session_state:
         st.session_state[k] = v
+
+inject_custom_css(theme_id=st.session_state.theme_id, mode=st.session_state.color_mode)
+tokens = get_theme_tokens(st.session_state.theme_id, st.session_state.color_mode)
 
 active_key = get_api_key(st.session_state.api_key_override)
 status_label = "Qwen-First · Free Models Live" if active_key else "Demo Ready · Add Key in Models"
 pack: StudyPack | None = st.session_state.study_pack
 
 # --- Brand Header ---
-render_brand_header(status_label=status_label, analyzed_count=st.session_state.analyzed_count)
+render_brand_header(
+    status_label=status_label,
+    analyzed_count=st.session_state.analyzed_count,
+    theme_id=st.session_state.theme_id,
+    mode=st.session_state.color_mode,
+)
 
-# --- REAL Clickable Top Navigation (Works on both Desktop & Mobile!) ---
-nav1, nav2, nav3 = st.columns(3)
+# --- REAL Clickable Top Navigation + Themes Button + Light/Dark Toggle ---
+nav1, nav2, nav3, nav4, nav_mode = st.columns([1.15, 1.25, 1.0, 1.05, 0.72])
 if nav1.button(
     "✦ Workspace",
     type="primary" if st.session_state.active_view == "workspace" else "secondary",
@@ -79,7 +89,7 @@ if nav1.button(
     st.session_state.active_view = "workspace"
     st.rerun()
 
-pack_label = "◈ Study Pack" if pack else "◈ Study Pack (Demo)"
+pack_label = "◈ Study Pack" if pack else "◈ Demo Pack"
 if nav2.button(
     pack_label,
     type="primary" if st.session_state.active_view == "pack" else "secondary",
@@ -94,12 +104,26 @@ if nav2.button(
     st.rerun()
 
 if nav3.button(
-    "⚙ Models & Settings",
+    "🎨 Themes",
+    type="primary" if st.session_state.active_view == "themes" else "secondary",
+    use_container_width=True,
+    key="nav_themes",
+):
+    st.session_state.active_view = "themes"
+    st.rerun()
+
+if nav4.button(
+    "⚙ Models",
     type="primary" if st.session_state.active_view == "models" else "secondary",
     use_container_width=True,
     key="nav_models",
 ):
     st.session_state.active_view = "models"
+    st.rerun()
+
+mode_btn_label = "☀️ Light" if st.session_state.color_mode == "dark" else "🌙 Dark"
+if nav_mode.button(mode_btn_label, use_container_width=True, key="toggle_color_mode"):
+    st.session_state.color_mode = "light" if st.session_state.color_mode == "dark" else "dark"
     st.rerun()
 
 
@@ -181,7 +205,7 @@ if st.session_state.active_view == "workspace":
 
         elif input_mode == "Image (Photo)":
             uploaded_img = st.file_uploader(
-                "Upload a textbook page, handwritten note, or question screenshot (JPG/PNG/HEIC, up to 8 MB)",
+                "Upload a textbook page, handwritten note, or question screenshot (JPG/PNG/HEIC, up to 200 MB)",
                 type=ALLOWED_IMAGE_TYPES,
             )
             if uploaded_img is not None:
@@ -191,7 +215,7 @@ if st.session_state.active_view == "workspace":
 
         else:
             uploaded_pdf = st.file_uploader(
-                "Upload a study PDF (up to 10 MB, first 15 pages analyzed)",
+                "Upload a study PDF (up to 200 MB, first 15 pages analyzed for fast AI response)",
                 type=["pdf"],
             )
             if uploaded_pdf is not None:
@@ -334,13 +358,13 @@ elif st.session_state.active_view == "pack":
     ext = pack.extraction
     st.markdown(f"### {ext.topic}")
     chips = [
-        (ext.detected_subject, "emerald"),
+        (ext.detected_subject, "accent"),
         (ext.detected_level, ""),
         (ext.detected_language, ""),
-        (f"Intent: {ext.user_intent.title()}", "amber"),
+        (f"Intent: {ext.user_intent.title()}", "accent"),
     ]
     if pack.is_demo:
-        chips.append(("Demo Preview", "coral"))
+        chips.append(("Demo Preview", "warn"))
     render_chips(chips)
 
     # KPI Row
@@ -437,7 +461,7 @@ elif st.session_state.active_view == "pack":
 
     if active_sec == "Explanation":
         st.markdown(
-            f'<div class="sl-card emerald"><div class="sl-card-kicker">Direct Answer</div>'
+            f'<div class="sl-card accent"><div class="sl-card-kicker">Direct Answer</div>'
             f'<p class="sl-card-body">{pack.explanation.headline}</p></div>',
             unsafe_allow_html=True,
         )
@@ -476,7 +500,19 @@ elif st.session_state.active_view == "pack":
                 current_code = sanitize_mermaid(edited_code)
             else:
                 st.warning(f"Syntax issue: {err} (showing last valid diagram below)")
-        components.html(render_mermaid_html(current_code, height=440), height=450, scrolling=False)
+        components.html(
+            render_mermaid_html(
+                current_code,
+                height=440,
+                dark_mode=(st.session_state.color_mode == "dark"),
+                accent=tokens["accent_bright"],
+                bg=tokens["mermaid_bg"],
+                node_bg=tokens["mermaid_node"],
+                text_color=tokens["text"],
+            ),
+            height=450,
+            scrolling=False,
+        )
         with st.expander("View / Copy Mermaid Code"):
             st.code(current_code, language="mermaid")
         d1, _ = st.columns([1.4, 3.6])
@@ -487,7 +523,7 @@ elif st.session_state.active_view == "pack":
     elif active_sec == "Analogy":
         ana = pack.analogy
         st.markdown(
-            f'<div class="sl-card emerald"><div class="sl-card-kicker">Real-World Analogy · {ana.style_used}</div>'
+            f'<div class="sl-card accent"><div class="sl-card-kicker">Real-World Analogy · {ana.style_used}</div>'
             f'<div class="sl-card-title">{ana.title}</div>'
             f'<p class="sl-card-body">{ana.analogy_text}</p></div>',
             unsafe_allow_html=True,
@@ -512,7 +548,7 @@ elif st.session_state.active_view == "pack":
         for idx, q in enumerate(pack.quiz.questions):
             skill_label = q.skill.replace("_", " ").title()
             with st.container(border=True):
-                render_chips([(f"Q{idx + 1} · {skill_label}", "emerald"), (f"Targets: {q.misconception_targeted}", "coral")])
+                render_chips([(f"Q{idx + 1} · {skill_label}", "accent"), (f"Targets: {q.misconception_targeted}", "warn")])
                 st.markdown(f"**{q.question}**")
                 ans_key = f"{pack.request_id}_{idx}"
                 option_labels = [f"{o.label}. {o.text}" for o in q.options]
@@ -550,7 +586,7 @@ elif st.session_state.active_view == "pack":
 
     elif active_sec == "Flashcards":
         if ext.key_terms:
-            render_chips([(t, "emerald") for t in ext.key_terms])
+            render_chips([(t, "accent") for t in ext.key_terms])
         fc_cols = st.columns(2)
         for i, fc in enumerate(pack.flashcards):
             with fc_cols[i % 2]:
@@ -579,7 +615,62 @@ elif st.session_state.active_view == "pack":
 
 
 # =====================================================================
-# VIEW 3: MODELS & SETTINGS (Free Multi-Model OpenRouter Config)
+# VIEW 3: THEMES (4 Custom Themes + Dark / Light Mode Switcher)
+# =====================================================================
+elif st.session_state.active_view == "themes":
+    st.markdown("### 🎨 Customize Your Theme")
+    st.caption("Choose from 4 signature themes inspired by your design references — each works seamlessly in both **Dark** and **Light** mode, including animated orbs, cards, buttons, and Mermaid diagrams.")
+
+    with st.container(border=True):
+        m1, m2 = st.columns(2)
+        if m1.button(
+            "🌙 Dark Mode",
+            type="primary" if st.session_state.color_mode == "dark" else "secondary",
+            use_container_width=True,
+            key="pick_dark",
+        ):
+            st.session_state.color_mode = "dark"
+            st.rerun()
+        if m2.button(
+            "☀️ Light Mode",
+            type="primary" if st.session_state.color_mode == "light" else "secondary",
+            use_container_width=True,
+            key="pick_light",
+        ):
+            st.session_state.color_mode = "light"
+            st.rerun()
+
+    t_cols = st.columns(2)
+    for idx, (tid, tinfo) in enumerate(THEMES.items()):
+        is_active = st.session_state.theme_id == tid
+        swatches_html = "".join(
+            f'<span class="sl-swatch" style="background:{c};"></span>' for c in tinfo["swatch"]
+        )
+        with t_cols[idx % 2]:
+            st.markdown(
+                f"""
+                <div class="sl-theme-card {'active' if is_active else ''}">
+                    <div class="sl-swatches">{swatches_html}</div>
+                    <div class="sl-card-kicker">{tinfo['tag']}</div>
+                    <div class="sl-card-title">{tinfo['name']}</div>
+                    <p style="font-size:0.86rem; color:var(--text-secondary); margin:0; line-height:1.45;">{tinfo['desc']}</p>
+                </div>
+                """,
+                unsafe_allow_html=True,
+            )
+            btn_label = "✓ Active Theme" if is_active else f"Apply {tinfo['name']}"
+            if st.button(
+                btn_label,
+                type="primary" if is_active else "secondary",
+                use_container_width=True,
+                key=f"apply_theme_{tid}",
+            ):
+                st.session_state.theme_id = tid
+                st.rerun()
+
+
+# =====================================================================
+# VIEW 4: MODELS & SETTINGS (Free Multi-Model OpenRouter Config)
 # =====================================================================
 else:
     st.markdown("### ⚙ Models & Settings")
