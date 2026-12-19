@@ -15,7 +15,7 @@ from src.config import (
     SUBJECTS,
 )
 from src.ingest import process_image_bytes, process_pdf_bytes, validate_text_input
-from src.llm_client import MultiModelClient, discover_free_models, get_api_key
+from src.llm_client import MultiModelClient, discover_free_models, get_api_credentials
 from src.mermaid_utils import render_mermaid_html, sanitize_mermaid, validate_mermaid
 from src.pipeline import (
     build_demo_study_pack,
@@ -66,8 +66,12 @@ for k, v in defaults.items():
 inject_custom_css(theme_id=st.session_state.theme_id, mode=st.session_state.color_mode)
 tokens = get_theme_tokens(st.session_state.theme_id, st.session_state.color_mode)
 
-active_key = get_api_key(st.session_state.api_key_override)
-status_label = "Qwen-First · Free Models Live" if active_key else "Demo Ready · Add Key in Models"
+active_key, active_provider = get_api_credentials(st.session_state.api_key_override)
+if active_key:
+    provider_name = "Groq" if active_provider == "groq" else "OpenRouter"
+    status_label = f"{provider_name} · Qwen-First Live"
+else:
+    status_label = "Demo Ready · Add Key in Models"
 pack: StudyPack | None = st.session_state.study_pack
 
 # --- Brand Header ---
@@ -147,7 +151,11 @@ def _trigger_regen(component: str, simplify: bool = False) -> None:
         return
     with st.spinner(f"Regenerating {component}…"):
         try:
-            client = MultiModelClient(api_key=active_key, preferred_model=st.session_state.preferred_model)
+            client = MultiModelClient(
+                api_key=active_key,
+                preferred_model=st.session_state.preferred_model,
+                provider=active_provider,
+            )
             updated = regenerate_component(
                 client=client,
                 pack=current,
@@ -298,7 +306,9 @@ if st.session_state.active_view == "workspace":
             progress_bar = st.progress(5, text="Starting free multi-model pipeline…")
             try:
                 client = MultiModelClient(
-                    api_key=active_key, preferred_model=st.session_state.preferred_model
+                    api_key=active_key,
+                    preferred_model=st.session_state.preferred_model,
+                    provider=active_provider,
                 )
 
                 def _cb(msg: str, pct: int) -> None:
@@ -440,7 +450,9 @@ elif st.session_state.active_view == "pack":
                 with st.spinner("Regenerating all sections from your edits…"):
                     try:
                         client = MultiModelClient(
-                            api_key=active_key, preferred_model=st.session_state.preferred_model
+                            api_key=active_key,
+                            preferred_model=st.session_state.preferred_model,
+                            provider=active_provider,
                         )
                         re_pack = run_full_pipeline(
                             client=client,
@@ -670,28 +682,35 @@ elif st.session_state.active_view == "themes":
 
 
 # =====================================================================
-# VIEW 4: MODELS & SETTINGS (Free Multi-Model OpenRouter Config)
+# VIEW 4: MODELS & SETTINGS (Auto-detects Groq gsk_* & OpenRouter sk-or-*)
 # =====================================================================
 else:
     st.markdown("### ⚙ Models & Settings")
-    st.caption("Configure your free **OpenRouter** API key (Qwen-first automatic discovery & fallback across free models).")
+    st.caption("Supports **Groq** (`GROQ_API_KEY`, ultra-fast Qwen & Llama) and **OpenRouter** (`OPENROUTER_API_KEY`) automatically.")
 
     with st.container(border=True):
-        if get_api_key():
-            st.success("API key is configured securely via Streamlit Secrets / Environment.")
+        if active_key:
+            prov_label = "Groq" if active_provider == "groq" else "OpenRouter"
+            st.success(f"Connected to **{prov_label}** via Secrets / session key (auto-detected).")
         else:
-            st.info("No key configured yet. Paste a free key from [openrouter.ai/keys](https://openrouter.ai/keys) below for live AI generation.")
+            st.info(
+                "No API key configured yet. Paste a free **Groq** key (`gsk_...`) from "
+                "[console.groq.com/keys](https://console.groq.com/keys) or an **OpenRouter** key (`sk-or-...`) below."
+            )
 
         key_val = st.text_input(
-            "OpenRouter API Key (session override)",
+            "Groq or OpenRouter API Key (optional session override)",
             value=st.session_state.api_key_override,
             type="password",
-            placeholder="sk-or-v1-...",
+            placeholder="gsk_... or sk-or-v1-...",
             help="Stored only in your current browser session; never saved to disk.",
         )
         st.session_state.api_key_override = key_val
 
-        text_models, vision_models = discover_free_models()
+        display_provider = active_provider or "groq"
+        text_models, vision_models = discover_free_models(
+            provider=display_provider, api_key=active_key
+        )
         model_choices = ["Auto (Qwen-first free)"] + text_models[:15]
         cur_idx = (
             model_choices.index(st.session_state.preferred_model)
@@ -699,17 +718,17 @@ else:
             else 0
         )
         st.session_state.preferred_model = st.selectbox(
-            "Preferred Free Model",
+            f"Preferred {display_provider.title()} Model",
             options=model_choices,
             index=cur_idx,
-            help="Auto mode picks the best live free Qwen model and falls back across other free models if busy.",
+            help="Auto mode picks the best live Qwen model and falls back across other models if busy.",
         )
 
-        with st.expander(f"Live Free Vision Models ({len(vision_models)})"):
+        with st.expander(f"Live {display_provider.title()} Vision Models ({len(vision_models)})"):
             for m in vision_models[:10]:
                 st.caption(f"• `{m}`")
 
-        with st.expander(f"Live Free Text Models ({len(text_models)})"):
+        with st.expander(f"Live {display_provider.title()} Text Models ({len(text_models)})"):
             for m in text_models[:12]:
                 st.caption(f"• `{m}`")
 
