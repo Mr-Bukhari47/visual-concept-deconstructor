@@ -15,7 +15,13 @@ from src.config import (
     SUBJECTS,
 )
 from src.ingest import process_image_bytes, process_pdf_bytes, validate_text_input
-from src.llm_client import MultiModelClient, discover_free_models, get_api_credentials
+from src import llm_client as _llm_client
+if not hasattr(_llm_client, "get_api_credentials"):
+    import importlib
+    _llm_client = importlib.reload(_llm_client)
+MultiModelClient = _llm_client.MultiModelClient
+discover_free_models = _llm_client.discover_free_models
+get_api_credentials = _llm_client.get_api_credentials
 from src.mermaid_utils import render_mermaid_html, sanitize_mermaid, validate_mermaid
 from src.pipeline import (
     build_demo_study_pack,
