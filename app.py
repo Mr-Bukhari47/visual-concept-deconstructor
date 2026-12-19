@@ -24,11 +24,18 @@ from src.pipeline import (
     run_full_pipeline,
 )
 from src.schemas import ConceptItem, StudyPack
-from src.ui import inject_custom_css, render_chips, render_hero, render_kpi_row
+from src.ui import (
+    inject_custom_css,
+    render_chips,
+    render_hero,
+    render_kpi_row,
+    render_mobile_dock,
+    render_topbar,
+)
 
 st.set_page_config(
     page_title="Visual Concept Deconstructor",
-    page_icon="✦",
+    page_icon="assets/logo.svg",
     layout="wide",
     initial_sidebar_state="collapsed",
 )
@@ -90,7 +97,10 @@ with st.sidebar:
 
 active_key = get_api_key(st.session_state.api_key_override)
 
-# --- Hero & KPI Summary ---
+# --- Top Brand Bar, Hero & KPI Summary (Stitch DESIGN.md) ---
+st.markdown('<div id="top"></div>', unsafe_allow_html=True)
+status_label = "Qwen-First · Free" if active_key else "Demo Ready · Free"
+render_topbar(status_label)
 pack: StudyPack | None = st.session_state.study_pack
 render_hero(st.session_state.analyzed_count)
 
@@ -269,6 +279,7 @@ def _trigger_regen(component: str, simplify: bool = False) -> None:
 pack = st.session_state.study_pack
 if pack is not None:
     ext = pack.extraction
+    st.markdown('<div id="study-pack"></div>', unsafe_allow_html=True)
     st.markdown("---")
 
     # Topic Header & Auto-Detected Chips
@@ -336,7 +347,7 @@ if pack is not None:
     # TAB 1: Adaptive Explanation
     with tab_exp:
         st.markdown(
-            f'<div class="vcd-card lilac"><div class="vcd-card-title">Direct Answer</div>'
+            f'<div class="vcd-card lavender"><div class="vcd-card-kicker">Direct Answer</div>'
             f'<p class="vcd-card-headline">{pack.explanation.headline}</p></div>',
             unsafe_allow_html=True,
         )
@@ -483,13 +494,16 @@ if pack is not None:
 else:
     st.markdown(
         """
-        <div class="vcd-card sand" style="text-align:center; padding: 2rem 1.25rem; margin-top: 0.5rem;">
-            <div style="font-size:1.5rem; margin-bottom:0.35rem;">✦</div>
-            <div class="vcd-card-title">Ready when you are</div>
-            <p class="vcd-hero-sub" style="max-width:480px; margin:0.25rem auto 0 auto;">
+        <div class="vcd-card cream" style="text-align:center; padding: 2.2rem 1.25rem; margin-top: 0.5rem;">
+            <div style="font-size:1.5rem; margin-bottom:0.35rem; color:#E85D3F;">◈</div>
+            <div class="vcd-card-title">Ready to deconstruct your next topic</div>
+            <p class="vcd-hero-sub" style="max-width:500px; margin:0.25rem auto 0 auto;">
                 Pick a sample topic above, enter any question/image/PDF, or click <strong>Try Instant Demo</strong> to explore the full study pack right away.
             </p>
         </div>
         """,
         unsafe_allow_html=True,
     )
+
+# Floating Mobile Navigation Dock (hidden on desktop)
+render_mobile_dock()

@@ -239,13 +239,13 @@ def render_mermaid_html(mermaid_code: str, height: int = 440) -> str:
       securityLevel: 'strict',
       theme: 'base',
       themeVariables: {{
-        primaryColor: '#EAE4F4',
-        primaryTextColor: '#161618',
+        primaryColor: '#F3EFFE',
+        primaryTextColor: '#1C1C19',
         primaryBorderColor: '#CFC3E6',
-        lineColor: '#EE6C4D',
-        secondaryColor: '#FDECE7',
-        tertiaryColor: '#E3F0EC',
-        fontFamily: 'Inter, -apple-system, BlinkMacSystemFont, sans-serif',
+        lineColor: '#E85D3F',
+        secondaryColor: '#FFEDE9',
+        tertiaryColor: '#ECF7F1',
+        fontFamily: 'Plus Jakarta Sans, -apple-system, BlinkMacSystemFont, sans-serif',
         fontSize: '14px'
       }}
     }});
