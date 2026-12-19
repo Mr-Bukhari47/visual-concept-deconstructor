@@ -16,12 +16,13 @@ from src.config import (
 )
 from src.ingest import process_image_bytes, process_pdf_bytes, validate_text_input
 from src import llm_client as _llm_client
-if not hasattr(_llm_client, "get_api_credentials"):
+if not hasattr(_llm_client, "get_all_provider_keys"):
     import importlib
     _llm_client = importlib.reload(_llm_client)
 MultiModelClient = _llm_client.MultiModelClient
 discover_free_models = _llm_client.discover_free_models
 get_api_credentials = _llm_client.get_api_credentials
+get_all_provider_keys = _llm_client.get_all_provider_keys
 from src.mermaid_utils import render_mermaid_html, sanitize_mermaid, validate_mermaid
 from src.pipeline import (
     build_demo_study_pack,
@@ -72,10 +73,11 @@ for k, v in defaults.items():
 inject_custom_css(theme_id=st.session_state.theme_id, mode=st.session_state.color_mode)
 tokens = get_theme_tokens(st.session_state.theme_id, st.session_state.color_mode)
 
+all_provider_keys = get_all_provider_keys(st.session_state.api_key_override)
 active_key, active_provider = get_api_credentials(st.session_state.api_key_override)
-if active_key:
-    provider_name = "Groq" if active_provider == "groq" else "OpenRouter"
-    status_label = f"{provider_name} · Qwen-First Live"
+if all_provider_keys:
+    prov_names = " + ".join(p.title() for p in all_provider_keys.keys())
+    status_label = f"{prov_names} · Auto-Fallback Live"
 else:
     status_label = "Demo Ready · Add Key in Models"
 pack: StudyPack | None = st.session_state.study_pack
@@ -161,6 +163,7 @@ def _trigger_regen(component: str, simplify: bool = False) -> None:
                 api_key=active_key,
                 preferred_model=st.session_state.preferred_model,
                 provider=active_provider,
+                extra_keys=all_provider_keys,
             )
             updated = regenerate_component(
                 client=client,
@@ -315,6 +318,7 @@ if st.session_state.active_view == "workspace":
                     api_key=active_key,
                     preferred_model=st.session_state.preferred_model,
                     provider=active_provider,
+                    extra_keys=all_provider_keys,
                 )
 
                 def _cb(msg: str, pct: int) -> None:
@@ -459,6 +463,7 @@ elif st.session_state.active_view == "pack":
                             api_key=active_key,
                             preferred_model=st.session_state.preferred_model,
                             provider=active_provider,
+                            extra_keys=all_provider_keys,
                         )
                         re_pack = run_full_pipeline(
                             client=client,
@@ -688,27 +693,26 @@ elif st.session_state.active_view == "themes":
 
 
 # =====================================================================
-# VIEW 4: MODELS & SETTINGS (Auto-detects Groq gsk_* & OpenRouter sk-or-*)
+# VIEW 4: MODELS & SETTINGS (Groq + Gemini + OpenRouter Auto-Fallback)
 # =====================================================================
 else:
     st.markdown("### ⚙ Models & Settings")
-    st.caption("Supports **Groq** (`GROQ_API_KEY`, ultra-fast Qwen & Llama) and **OpenRouter** (`OPENROUTER_API_KEY`) automatically.")
+    st.caption("Automatically uses all configured free providers in **Secrets**: **Groq** (`GROQ_API_KEY`), **Google Gemini** (`GEMINI_API_KEY`), and **OpenRouter** (`OPENROUTER_API_KEY`). Images automatically prefer Gemini Flash when connected.")
 
     with st.container(border=True):
-        if active_key:
-            prov_label = "Groq" if active_provider == "groq" else "OpenRouter"
-            st.success(f"Connected to **{prov_label}** via Secrets / session key (auto-detected).")
+        if all_provider_keys:
+            connected_list = " · ".join(f"**{p.title()}** ✅" for p in all_provider_keys.keys())
+            st.success(f"Connected providers: {connected_list} (cross-provider fallback enabled).")
         else:
             st.info(
-                "No API key configured yet. Paste a free **Groq** key (`gsk_...`) from "
-                "[console.groq.com/keys](https://console.groq.com/keys) or an **OpenRouter** key (`sk-or-...`) below."
+                "No API key configured yet. Add `GROQ_API_KEY` (`gsk_...`) and/or `GEMINI_API_KEY` (`AIza...`) in Streamlit Secrets, or paste one below."
             )
 
         key_val = st.text_input(
-            "Groq or OpenRouter API Key (optional session override)",
+            "Optional session API key override (Groq / Gemini / OpenRouter)",
             value=st.session_state.api_key_override,
             type="password",
-            placeholder="gsk_... or sk-or-v1-...",
+            placeholder="gsk_... or AIza... or sk-or-v1-...",
             help="Stored only in your current browser session; never saved to disk.",
         )
         st.session_state.api_key_override = key_val
@@ -724,19 +728,19 @@ else:
             else 0
         )
         st.session_state.preferred_model = st.selectbox(
-            f"Preferred {display_provider.title()} Model",
+            f"Preferred {display_provider.title()} Text Model",
             options=model_choices,
             index=cur_idx,
-            help="Auto mode picks the best live Qwen model and falls back across other models if busy.",
+            help="Auto mode tries Qwen first on Groq/OpenRouter and falls back cleanly across Gemini & other free models.",
         )
 
-        with st.expander(f"Live {display_provider.title()} Vision Models ({len(vision_models)})"):
-            for m in vision_models[:10]:
-                st.caption(f"• `{m}`")
-
-        with st.expander(f"Live {display_provider.title()} Text Models ({len(text_models)})"):
-            for m in text_models[:12]:
-                st.caption(f"• `{m}`")
+        for prov in (all_provider_keys.keys() or [display_provider]):
+            t_mods, v_mods = discover_free_models(
+                provider=prov, api_key=all_provider_keys.get(prov, "")
+            )
+            with st.expander(f"{prov.title()} Models — {len(t_mods)} text · {len(v_mods)} vision"):
+                st.caption("**Text:** " + ", ".join(f"`{m}`" for m in t_mods[:8]))
+                st.caption("**Vision:** " + ", ".join(f"`{m}`" for m in v_mods[:6]))
 
     with st.container(border=True):
         st.markdown("**Privacy & Safety**")
