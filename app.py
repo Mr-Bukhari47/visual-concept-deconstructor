@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import importlib
+import inspect
 import uuid
 import streamlit as st
 import streamlit.components.v1 as components
@@ -21,18 +22,22 @@ from src import llm_client as _llm_client
 from src import mermaid_utils as _mermaid_utils
 from src import pipeline as _pipeline
 from src import rag as _rag
+from src import schemas as _schemas
 from src import ui as _ui
 
-# Safe hot-reload guards for Streamlit Cloud
-for _mod, _attr in (
-    (_llm_client, "list_all_selectable_models"),
-    (_rag, "SessionRAGIndex"),
-    (_pipeline, "run_full_pipeline"),
-    (_ui, "THEMES"),
-    (_ingest, "process_pdf_bytes"),
-):
-    if not hasattr(_mod, _attr):
-        importlib.reload(_mod)
+# Reload any cached module on Streamlit Cloud if its signature/attributes are stale
+if not hasattr(_schemas, "RagCitation"):
+    _schemas = importlib.reload(_schemas)
+if not hasattr(_ingest.IngestedInput, "full_text"):
+    _ingest = importlib.reload(_ingest)
+if not hasattr(_llm_client, "list_all_selectable_models") or "task_hint" not in inspect.signature(_llm_client.MultiModelClient.call_json).parameters:
+    _llm_client = importlib.reload(_llm_client)
+if not hasattr(_rag, "SessionRAGIndex"):
+    _rag = importlib.reload(_rag)
+if "rag_index" not in inspect.signature(_pipeline.run_full_pipeline).parameters:
+    _pipeline = importlib.reload(_pipeline)
+if not hasattr(_ui, "THEMES"):
+    _ui = importlib.reload(_ui)
 
 MultiModelClient = _llm_client.MultiModelClient
 get_all_provider_keys = _llm_client.get_all_provider_keys

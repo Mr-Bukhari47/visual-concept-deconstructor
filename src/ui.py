@@ -361,15 +361,13 @@ def inject_custom_css(theme_id: str = "emerald", mode: str = "dark") -> None:
         }}
 
         header[data-testid="stHeader"] {{
-            background: {t["header_bg"]} !important;
-            backdrop-filter: blur(10px);
-            -webkit-backdrop-filter: blur(10px);
+            background: transparent !important;
         }}
         #MainMenu, footer {{ visibility: hidden; }}
 
         .block-container {{
             max-width: 1100px !important;
-            padding-top: 3.2rem !important;
+            padding-top: 4.5rem !important;
             padding-bottom: 3.5rem !important;
             padding-left: 1.5rem !important;
             padding-right: 1.5rem !important;
@@ -848,7 +846,7 @@ def inject_custom_css(theme_id: str = "emerald", mode: str = "dark") -> None:
         /* Mobile Optimization */
         @media (max-width: 768px) {{
             .block-container {{
-                padding-top: 3rem !important;
+                padding-top: 4.2rem !important;
                 padding-left: 0.85rem !important;
                 padding-right: 0.85rem !important;
                 padding-bottom: 3rem !important;
