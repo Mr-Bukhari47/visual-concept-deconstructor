@@ -97,14 +97,23 @@ class DiagramResult(BaseModel):
     model_used: str = ""
 
 
+class RagCitation(BaseModel):
+    source_name: str
+    page_label: str = ""
+    snippet: str = ""
+    score: float = 0.0
+
+
 class StudyPack(BaseModel):
     request_id: str
+    user_prompt: str = ""
     extraction: ExtractionResult
     explanation: ExplanationResult
     diagram: DiagramResult
     analogy: AnalogyResult
     quiz: QuizResult
     flashcards: list[FlashcardItem] = Field(default_factory=list)
+    rag_citations: list[RagCitation] = Field(default_factory=list)
     models_used: list[str] = Field(default_factory=list)
     elapsed_seconds: float = 0.0
     is_demo: bool = False

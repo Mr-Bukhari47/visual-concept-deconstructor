@@ -11,6 +11,7 @@ from src.config import AUTO_OPTION
 from src.ingest import IngestedInput
 from src.llm_client import MultiModelClient
 from src.mermaid_utils import build_fallback_mermaid, sanitize_mermaid, validate_mermaid
+from src.rag import SessionRAGIndex
 from src.schemas import (
     AnalogyMapping,
     AnalogyResult,
@@ -23,6 +24,7 @@ from src.schemas import (
     QuizOption,
     QuizQuestion,
     QuizResult,
+    RagCitation,
     RelationshipItem,
     StudyPack,
 )
@@ -50,6 +52,7 @@ def extract_concepts(
     language: str,
     level: str,
     subject: str,
+    rag_context: str = "",
 ) -> tuple[ExtractionResult, str]:
     system_prompt = (
         "You are an expert educational content analyzer. "
@@ -83,8 +86,13 @@ def extract_concepts(
     )
     if ingested.image_b64:
         user_prompt += "Read the text, headings, labels, and formulas from the attached image."
+        if rag_context:
+            user_prompt += "\n\nAdditional Retrieved Knowledge Base Context:\n" + _wrap_source(rag_context)
     else:
-        user_prompt += _wrap_source(ingested.text)
+        combined_src = ingested.text
+        if rag_context:
+            combined_src = f"User Question / Input:\n{ingested.text}\n\nRetrieved Knowledge Base Passages:\n{rag_context}"
+        user_prompt += _wrap_source(combined_src)
 
     data, model_used = client.call_json(
         system_prompt=system_prompt,
@@ -92,6 +100,7 @@ def extract_concepts(
         image_b64=ingested.image_b64,
         image_mime=ingested.image_mime,
         temperature=0.15,
+        task_hint="extraction",
     )
     if not data.get("cleaned_text") and ingested.text:
         data["cleaned_text"] = ingested.text
@@ -130,7 +139,9 @@ def generate_explanation(
         "}\n"
         "Include 3 to 5 focused sections."
     )
-    data, model_used = client.call_json(system_prompt=system_prompt, user_text=user_prompt, temperature=0.35)
+    data, model_used = client.call_json(
+        system_prompt=system_prompt, user_text=user_prompt, temperature=0.35, task_hint="explanation"
+    )
     return ExplanationResult.model_validate(data), model_used
 
 
@@ -156,7 +167,9 @@ def generate_diagram(
         + "\n\nReturn JSON:\n"
         '{"diagram_type": "flowchart|mindmap|graph|sequenceDiagram", "mermaid_code": "flowchart TD\\n  A[Start] --> B[End]", "caption": "One-line guide to reading the diagram"}'
     )
-    data, model_used = client.call_json(system_prompt=system_prompt, user_text=base_prompt, temperature=0.2)
+    data, model_used = client.call_json(
+        system_prompt=system_prompt, user_text=base_prompt, temperature=0.2, task_hint="diagram"
+    )
     code = sanitize_mermaid(str(data.get("mermaid_code", "")))
     ok, err = validate_mermaid(code)
     if ok:
@@ -241,7 +254,9 @@ def generate_analogy(
         '  "breaks_down": "One clear sentence explaining where the analogy no longer matches the real concept."\n'
         "}"
     )
-    data, model_used = client.call_json(system_prompt=system_prompt, user_text=user_prompt, temperature=0.5)
+    data, model_used = client.call_json(
+        system_prompt=system_prompt, user_text=user_prompt, temperature=0.5, task_hint="analogy"
+    )
     return AnalogyResult.model_validate(data), model_used
 
 
@@ -283,7 +298,9 @@ def generate_quiz(
         "  ]\n"
         "}"
     )
-    data, model_used = client.call_json(system_prompt=system_prompt, user_text=user_prompt, temperature=0.3)
+    data, model_used = client.call_json(
+        system_prompt=system_prompt, user_text=user_prompt, temperature=0.3, task_hint="quiz"
+    )
     quiz = QuizResult.model_validate(data)
     # Normalize: ensure each question has exactly 1 correct answer flagged cleanly
     valid_questions: list[QuizQuestion] = []
@@ -322,10 +339,45 @@ def run_full_pipeline(
     analogy_style: str = AUTO_OPTION,
     progress_cb: Optional[Callable[[str, int], None]] = None,
     existing_extraction: Optional[ExtractionResult] = None,
+    rag_index: Optional[SessionRAGIndex] = None,
+    user_label: str = "",
 ) -> StudyPack:
     start = time.time()
     req_id = uuid.uuid4().hex[:10]
     models_used: list[str] = []
+    rag_citations: list[RagCitation] = []
+    rag_context = ""
+
+    # Index uploaded PDF or pasted notes into session RAG & retrieve relevant chunks
+    if rag_index is not None:
+        if ingested.kind == "pdf" and (ingested.full_text or ingested.text):
+            rag_index.add_document(
+                ingested.full_text or ingested.text,
+                source_name=ingested.filename or "Uploaded PDF",
+            )
+        elif ingested.kind == "text" and len(ingested.text) >= 120:
+            rag_index.add_document(
+                ingested.text,
+                source_name=user_label or "Study Passage",
+            )
+
+        query_for_rag = (ingested.text or user_label or "").strip()
+        if query_for_rag and rag_index.chunks:
+            hits = rag_index.retrieve(query_for_rag, top_k=4)
+            if hits:
+                rag_parts = []
+                for idx, hit in enumerate(hits, start=1):
+                    c = hit.chunk
+                    rag_parts.append(f"[Source {idx}: {c.source_name} · {c.page_label}]\n{c.text}")
+                    rag_citations.append(
+                        RagCitation(
+                            source_name=c.source_name,
+                            page_label=c.page_label,
+                            snippet=c.text[:220] + ("…" if len(c.text) > 220 else ""),
+                            score=hit.score,
+                        )
+                    )
+                rag_context = "\n\n".join(rag_parts)
 
     if existing_extraction is not None:
         extraction = existing_extraction
@@ -333,9 +385,11 @@ def run_full_pipeline(
             progress_cb("Using your edited concepts & text…", 30)
     else:
         if progress_cb:
-            label = "Reading image with vision model…" if ingested.image_b64 else "Analyzing input & extracting concepts…"
+            label = "Reading image with vision model…" if ingested.image_b64 else "Retrieving RAG context & extracting concepts…"
             progress_cb(label, 20)
-        extraction, m_ext = extract_concepts(client, ingested, language, level, subject)
+        extraction, m_ext = extract_concepts(
+            client, ingested, language, level, subject, rag_context=rag_context
+        )
         models_used.append(m_ext)
 
     if not extraction.is_educational:
@@ -367,12 +421,14 @@ def run_full_pipeline(
     elapsed = round(time.time() - start, 1)
     return StudyPack(
         request_id=req_id,
+        user_prompt=user_label or (ingested.filename if ingested.filename else ingested.text[:140]),
         extraction=extraction,
         explanation=explanation,
         diagram=diagram,
         analogy=analogy,
         quiz=quiz,
         flashcards=build_flashcards(extraction),
+        rag_citations=rag_citations,
         models_used=unique_models,
         elapsed_seconds=elapsed,
         is_demo=False,

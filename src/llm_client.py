@@ -1,13 +1,11 @@
-"""Multi-provider free LLM client supporting Groq (gsk_*), Google Gemini (AIza*), and OpenRouter (sk-or-*).
+"""Multi-provider free LLM client supporting Google Gemini, Groq, and OpenRouter.
 
-Features:
-- Auto-detects ALL configured keys from environment / Streamlit Secrets (`GROQ_API_KEY`,
-  `GEMINI_API_KEY`, `GOOGLE_API_KEY`, `OPENROUTER_API_KEY`, `API_KEY`) and routes by prefix too.
-- Uses Gemini's official OpenAI-compatible endpoint (zero extra SDK dependencies).
-- Dynamically discovers live models per provider, prioritizing Qwen on Groq/OpenRouter and
-  Gemini Flash for fast reasoning & vision.
-- Automatic cross-provider fallback: if Groq is rate-limited or lacks a vision model, it
-  seamlessly falls back to Gemini (or OpenRouter) when configured.
+Fixes & capabilities:
+- Reads ALL configured keys from Streamlit Secrets / environment (including nested sections).
+- Live-discovers models for Gemini, Groq, and OpenRouter with thread-safe caching.
+- Lists ALL models from ALL integrated providers in one unified selector (`provider:model_id`).
+- Strictly honors the user's selected model first; in `auto` mode, smart-switches per task
+  (e.g. Gemini Flash for Vision OCR & reasoning, Qwen/Llama on Groq for ultra-fast text).
 """
 
 from __future__ import annotations
@@ -15,6 +13,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import threading
 import time
 from typing import Any, Optional
 
@@ -25,6 +24,7 @@ from src.config import PREFERRED_TEXT_MODEL_KEYWORDS, PREFERRED_VISION_MODEL_KEY
 
 GROQ_BASE_URL = "https://api.groq.com/openai/v1"
 GEMINI_BASE_URL = "https://generativelanguage.googleapis.com/v1beta/openai/"
+GEMINI_MODELS_URL = "https://generativelanguage.googleapis.com/v1beta/models"
 OPENROUTER_BASE_URL = "https://openrouter.ai/api/v1"
 
 PREFERRED_GROQ_TEXT_KEYWORDS = [
@@ -45,22 +45,26 @@ PREFERRED_GROQ_VISION_KEYWORDS = [
     "vl",
 ]
 
-GEMINI_TEXT_MODELS = [
+PREFERRED_GEMINI_KEYWORDS = [
     "gemini-2.5-flash",
+    "gemini-2.5-pro",
     "gemini-2.0-flash",
-    "gemini-2.0-flash-lite",
+    "gemini-1.5-flash",
+    "gemini-",
+]
+
+FALLBACK_GEMINI_MODELS = [
+    "gemini-2.5-flash",
+    "gemini-2.5-flash-lite",
+    "gemini-2.0-flash",
+    "gemini-2.5-pro",
     "gemini-1.5-flash",
 ]
 
-GEMINI_VISION_MODELS = [
-    "gemini-2.5-flash",
-    "gemini-2.0-flash",
-    "gemini-1.5-flash",
-]
-
+_CACHE_LOCK = threading.Lock()
 _MODELS_CACHE: dict[str, dict[str, Any]] = {
     "groq": {"ts": 0.0, "text": [], "vision": []},
-    "gemini": {"ts": 0.0, "text": GEMINI_TEXT_MODELS, "vision": GEMINI_VISION_MODELS},
+    "gemini": {"ts": 0.0, "text": [], "vision": []},
     "openrouter": {"ts": 0.0, "text": [], "vision": []},
 }
 _CACHE_TTL_SECONDS = 600
@@ -76,6 +80,13 @@ def _read_secret(name: str) -> str:
         val = st.secrets.get(name, "")
         if val and str(val).strip() and "your-key-here" not in str(val):
             return str(val).strip()
+        # Check common nested tables in secrets.toml
+        for section in ("secrets", "api_keys", "keys", "general"):
+            sub = st.secrets.get(section)
+            if isinstance(sub, dict) and name in sub:
+                sval = str(sub[name]).strip()
+                if sval and "your-key-here" not in sval:
+                    return sval
     except Exception:
         pass
     return ""
@@ -93,7 +104,7 @@ def _infer_provider(key: str, default: str = "openrouter") -> str:
 
 
 def get_all_provider_keys(override_key: str = "") -> dict[str, str]:
-    """Return a dict mapping provider -> api_key for every configured provider."""
+    """Return provider -> api_key for every integrated provider."""
     found: dict[str, str] = {}
 
     if override_key and override_key.strip():
@@ -101,9 +112,11 @@ def get_all_provider_keys(override_key: str = "") -> dict[str, str]:
         found[_infer_provider(k, "groq")] = k
 
     for secret_name, default_prov in (
-        ("GROQ_API_KEY", "groq"),
         ("GEMINI_API_KEY", "gemini"),
         ("GOOGLE_API_KEY", "gemini"),
+        ("GEMINI_KEY", "gemini"),
+        ("GROQ_API_KEY", "groq"),
+        ("GROQ_KEY", "groq"),
         ("OPENROUTER_API_KEY", "openrouter"),
         ("API_KEY", "groq"),
     ):
@@ -116,16 +129,15 @@ def get_all_provider_keys(override_key: str = "") -> dict[str, str]:
 
 
 def get_api_credentials(override_key: str = "") -> tuple[str, str]:
-    """Return primary (api_key, provider) in priority order: groq -> gemini -> openrouter."""
+    """Return primary (api_key, provider) in priority order."""
     all_keys = get_all_provider_keys(override_key)
-    for prov in ("groq", "gemini", "openrouter"):
+    for prov in ("gemini", "groq", "openrouter"):
         if prov in all_keys:
             return all_keys[prov], prov
     return "", ""
 
 
 def get_api_key(override_key: str = "") -> str:
-    """Backward-compatible helper returning the primary API key string."""
     key, _ = get_api_credentials(override_key)
     return key
 
@@ -138,11 +150,51 @@ def _rank_model(model_id: str, keywords: list[str]) -> int:
     return len(keywords) + 1
 
 
+def _discover_gemini_models(api_key: str = "", force_refresh: bool = False) -> tuple[list[str], list[str]]:
+    now = time.time()
+    with _CACHE_LOCK:
+        cache = _MODELS_CACHE["gemini"]
+        if not force_refresh and cache["text"] and (now - cache["ts"] < _CACHE_TTL_SECONDS):
+            return list(cache["text"]), list(cache["vision"])
+
+    if not api_key:
+        return list(FALLBACK_GEMINI_MODELS), list(FALLBACK_GEMINI_MODELS)
+
+    try:
+        resp = httpx.get(GEMINI_MODELS_URL, params={"key": api_key}, timeout=10.0)
+        resp.raise_for_status()
+        items = resp.json().get("models", [])
+    except Exception:
+        return list(FALLBACK_GEMINI_MODELS), list(FALLBACK_GEMINI_MODELS)
+
+    models: list[str] = []
+    skip = ("embedding", "aqa", "imagen", "veo", "tts", "audio", "robotics", "computer-use")
+    for item in items:
+        methods = item.get("supportedGenerationMethods") or []
+        if "generateContent" not in methods:
+            continue
+        raw_name = str(item.get("name", ""))
+        mid = raw_name.replace("models/", "").strip()
+        low = mid.lower()
+        if not mid or "gemini" not in low or any(s in low for s in skip):
+            continue
+        models.append(mid)
+
+    models = sorted(set(models), key=lambda m: (_rank_model(m, PREFERRED_GEMINI_KEYWORDS), m))
+    if not models:
+        models = list(FALLBACK_GEMINI_MODELS)
+
+    with _CACHE_LOCK:
+        _MODELS_CACHE["gemini"] = {"ts": now, "text": models, "vision": models}
+    return list(models), list(models)
+
+
 def _discover_groq_models(api_key: str = "", force_refresh: bool = False) -> tuple[list[str], list[str]]:
     now = time.time()
-    cache = _MODELS_CACHE["groq"]
-    if not force_refresh and cache["text"] and (now - cache["ts"] < _CACHE_TTL_SECONDS):
-        return cache["text"], cache["vision"]
+    with _CACHE_LOCK:
+        cache = _MODELS_CACHE["groq"]
+        if not force_refresh and cache["text"] and (now - cache["ts"] < _CACHE_TTL_SECONDS):
+            return list(cache["text"]), list(cache["vision"])
 
     fallback_text = [
         "qwen/qwen3-32b",
@@ -192,31 +244,28 @@ def _discover_groq_models(api_key: str = "", force_refresh: bool = False) -> tup
     if not vision_models:
         vision_models = fallback_vision
 
-    cache["ts"] = now
-    cache["text"] = text_models
-    cache["vision"] = vision_models
-    return text_models, vision_models
+    with _CACHE_LOCK:
+        _MODELS_CACHE["groq"] = {"ts": now, "text": text_models, "vision": vision_models}
+    return list(text_models), list(vision_models)
 
 
 def _discover_openrouter_models(force_refresh: bool = False) -> tuple[list[str], list[str]]:
     now = time.time()
-    cache = _MODELS_CACHE["openrouter"]
-    if not force_refresh and cache["text"] and (now - cache["ts"] < _CACHE_TTL_SECONDS):
-        return cache["text"], cache["vision"]
+    with _CACHE_LOCK:
+        cache = _MODELS_CACHE["openrouter"]
+        if not force_refresh and cache["text"] and (now - cache["ts"] < _CACHE_TTL_SECONDS):
+            return list(cache["text"]), list(cache["vision"])
 
     fallback_text = [
         "qwen/qwen3-next-80b-a3b-instruct:free",
         "qwen/qwen2.5-72b-instruct:free",
         "google/gemini-2.0-flash-exp:free",
         "meta-llama/llama-3.3-70b-instruct:free",
-        "mistralai/mistral-small-3.1-24b-instruct:free",
     ]
     fallback_vision = [
         "qwen/qwen2.5-vl-72b-instruct:free",
-        "qwen/qwen2.5-vl-32b-instruct:free",
         "google/gemma-3-27b-it:free",
         "meta-llama/llama-3.2-11b-vision-instruct:free",
-        "mistralai/mistral-small-3.1-24b-instruct:free",
     ]
 
     try:
@@ -248,7 +297,6 @@ def _discover_openrouter_models(force_refresh: bool = False) -> tuple[list[str],
             or "-vl" in mid.lower()
             or "vision" in mid.lower()
         )
-
         text_models.append(mid)
         if is_vision:
             vision_models.append(mid)
@@ -261,23 +309,41 @@ def _discover_openrouter_models(force_refresh: bool = False) -> tuple[list[str],
     if not vision_models:
         vision_models = fallback_vision
 
-    cache["ts"] = now
-    cache["text"] = text_models
-    cache["vision"] = vision_models
-    return text_models, vision_models
+    with _CACHE_LOCK:
+        _MODELS_CACHE["openrouter"] = {"ts": now, "text": text_models, "vision": vision_models}
+    return list(text_models), list(vision_models)
 
 
 def discover_free_models(
-    provider: str = "groq",
+    provider: str = "gemini",
     api_key: str = "",
     force_refresh: bool = False,
 ) -> tuple[list[str], list[str]]:
     """Discover live text and vision models for the specified provider."""
+    if provider == "gemini":
+        return _discover_gemini_models(api_key=api_key, force_refresh=force_refresh)
     if provider == "groq":
         return _discover_groq_models(api_key=api_key, force_refresh=force_refresh)
-    if provider == "gemini":
-        return list(GEMINI_TEXT_MODELS), list(GEMINI_VISION_MODELS)
     return _discover_openrouter_models(force_refresh=force_refresh)
+
+
+def list_all_selectable_models(provider_keys: dict[str, str]) -> list[tuple[str, str]]:
+    """Return [(value, display_label), ...] across ALL connected providers."""
+    options: list[tuple[str, str]] = [("auto", "Auto (Smart Switch · Best per task)")]
+    seen: set[str] = set()
+
+    for prov in ("gemini", "groq", "openrouter"):
+        if prov not in provider_keys:
+            continue
+        t_mods, _ = discover_free_models(provider=prov, api_key=provider_keys[prov])
+        label_prefix = "Gemini" if prov == "gemini" else ("Groq" if prov == "groq" else "OpenRouter")
+        for mid in t_mods[:10]:
+            val = f"{prov}:{mid}"
+            if val not in seen:
+                seen.add(val)
+                options.append((val, f"{label_prefix} · {mid}"))
+
+    return options
 
 
 def extract_json_object(raw_text: str) -> dict[str, Any]:
@@ -323,52 +389,68 @@ def _make_openai_client(provider: str, api_key: str) -> OpenAI:
 
 
 class MultiModelClient:
-    """Multi-provider OpenAI-compatible client with automatic cross-provider fallback."""
+    """Multi-provider client honoring exact model selection OR smart auto-switching."""
 
     def __init__(
         self,
-        api_key: str,
-        preferred_model: str = "Auto (Qwen-first free)",
+        api_key: str = "",
+        preferred_model: str = "auto",
         provider: str = "",
         extra_keys: Optional[dict[str, str]] = None,
     ) -> None:
-        self.api_key = api_key
-        self.preferred_model = preferred_model
-        self.provider = provider or _infer_provider(api_key, "groq")
+        self.preferred_model = (preferred_model or "auto").strip()
+        self.provider_keys: dict[str, str] = {}
 
-        # Build ordered provider->key map for seamless fallback (Groq <-> Gemini <-> OpenRouter)
-        self.provider_keys: dict[str, str] = {self.provider: self.api_key}
         if extra_keys:
             for p, k in extra_keys.items():
-                if k and p not in self.provider_keys:
+                if k:
                     self.provider_keys[p] = k
 
-    def _execution_plan(self, need_vision: bool = False) -> list[tuple[str, str, str]]:
-        """Return list of (provider, api_key, model_id) attempts."""
+        if api_key:
+            prov = provider or _infer_provider(api_key, "groq")
+            self.provider_keys.setdefault(prov, api_key)
+
+        self.provider = provider or next(iter(self.provider_keys.keys()), "gemini")
+
+    def _execution_plan(
+        self, need_vision: bool = False, task_hint: str = "general"
+    ) -> list[tuple[str, str, str]]:
+        """Build ordered list of (provider, api_key, model_id) attempts."""
         plan: list[tuple[str, str, str]] = []
+        seen: set[tuple[str, str]] = set()
 
-        # For vision images, prefer Gemini first if configured (strongest free multimodal OCR)
-        ordered_providers = list(self.provider_keys.keys())
-        if need_vision and "gemini" in ordered_providers:
-            ordered_providers = ["gemini"] + [p for p in ordered_providers if p != "gemini"]
+        def _add(prov: str, mid: str) -> None:
+            if prov in self.provider_keys and (prov, mid) not in seen:
+                seen.add((prov, mid))
+                plan.append((prov, self.provider_keys[prov], mid))
 
-        for prov in ordered_providers:
-            pkey = self.provider_keys[prov]
-            text_models, vision_models = discover_free_models(provider=prov, api_key=pkey)
-            pool = list(vision_models if need_vision else text_models)
+        # 1. If user explicitly chose a specific "provider:model_id", put it FIRST!
+        if self.preferred_model and not self.preferred_model.lower().startswith("auto"):
+            if ":" in self.preferred_model:
+                sel_prov, sel_mid = self.preferred_model.split(":", 1)
+                if sel_prov in self.provider_keys:
+                    if need_vision:
+                        _, v_mods = discover_free_models(sel_prov, self.provider_keys[sel_prov])
+                        if sel_mid in v_mods or sel_prov == "gemini" or "vision" in sel_mid or "-vl" in sel_mid or "llama-4" in sel_mid:
+                            _add(sel_prov, sel_mid)
+                    else:
+                        _add(sel_prov, sel_mid)
 
-            if (
-                prov == self.provider
-                and self.preferred_model
-                and not self.preferred_model.startswith("Auto")
-                and not need_vision
-            ):
-                pool = [self.preferred_model] + [m for m in pool if m != self.preferred_model]
+        # 2. Smart auto-routing by task need across all connected providers
+        if need_vision:
+            prov_order = [p for p in ("gemini", "groq", "openrouter") if p in self.provider_keys]
+        elif task_hint in ("diagram", "explanation", "analogy"):
+            prov_order = [p for p in ("groq", "gemini", "openrouter") if p in self.provider_keys]
+        else:
+            prov_order = [p for p in ("gemini", "groq", "openrouter") if p in self.provider_keys]
 
+        for prov in prov_order:
+            t_mods, v_mods = discover_free_models(prov, self.provider_keys[prov])
+            pool = v_mods if need_vision else t_mods
             for mid in pool[:3]:
-                plan.append((prov, pkey, mid))
+                _add(prov, mid)
 
-        return plan[:7]
+        return plan[:8]
 
     def call_json(
         self,
@@ -377,12 +459,15 @@ class MultiModelClient:
         image_b64: Optional[str] = None,
         image_mime: str = "image/jpeg",
         temperature: float = 0.25,
+        task_hint: str = "general",
     ) -> tuple[dict[str, Any], str]:
-        """Try prioritized models across all configured providers until valid JSON is returned."""
+        """Try ordered (provider, model) candidates until valid JSON is returned."""
         need_vision = bool(image_b64)
-        plan = self._execution_plan(need_vision=need_vision)
-        errors: list[str] = []
+        plan = self._execution_plan(need_vision=need_vision, task_hint=task_hint)
+        if not plan:
+            raise RuntimeError("No API keys configured in Secrets.")
 
+        errors: list[str] = []
         if image_b64:
             user_content: Any = [
                 {"type": "text", "text": user_text},
@@ -415,5 +500,5 @@ class MultiModelClient:
                 continue
 
         raise RuntimeError(
-            "All tried free models failed across configured providers. Details:\n- " + "\n- ".join(errors)
+            "All tried models failed across connected providers. Details:\n- " + "\n- ".join(errors)
         )

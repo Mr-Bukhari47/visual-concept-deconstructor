@@ -24,6 +24,7 @@ except Exception:
 class IngestedInput:
     kind: str  # "text" | "image" | "pdf"
     text: str = ""
+    full_text: str = ""
     image_b64: Optional[str] = None
     image_mime: str = "image/jpeg"
     filename: str = ""
@@ -95,12 +96,12 @@ def process_pdf_bytes(raw_bytes: bytes, filename: str = "document.pdf") -> Inges
     try:
         reader = PdfReader(io.BytesIO(raw_bytes))
         pages_text = []
-        for idx, page in enumerate(reader.pages[:15]):
+        for idx, page in enumerate(reader.pages[:120]):
             extracted = (page.extract_text() or "").strip()
             if extracted:
                 pages_text.append(f"[Page {idx + 1}]\n{extracted}")
-        combined = "\n\n".join(pages_text).strip()
-        if not combined:
+        full_combined = "\n\n".join(pages_text).strip()
+        if not full_combined:
             return IngestedInput(
                 kind="pdf",
                 filename=filename,
@@ -111,16 +112,17 @@ def process_pdf_bytes(raw_bytes: bytes, filename: str = "document.pdf") -> Inges
                 ),
             )
         warning = ""
-        if len(reader.pages) > 15:
-            warning = f"Analyzed the first 15 of {len(reader.pages)} pages to keep the response fast."
-        if len(combined) > MAX_TEXT_CHARS:
-            combined = combined[:MAX_TEXT_CHARS]
+        if len(reader.pages) > 120:
+            warning = f"Indexed the first 120 of {len(reader.pages)} pages into the RAG knowledge base."
+        trimmed = full_combined[:MAX_TEXT_CHARS]
+        if len(full_combined) > MAX_TEXT_CHARS:
             warning = (warning + " " if warning else "") + (
-                f"Extracted PDF text was trimmed to {MAX_TEXT_CHARS:,} characters."
+                f"Direct preview trimmed to {MAX_TEXT_CHARS:,} chars; full extracted pages are searchable via RAG."
             )
         return IngestedInput(
             kind="pdf",
-            text=combined,
+            text=trimmed,
+            full_text=full_combined,
             filename=filename,
             page_count=len(reader.pages),
             warning=warning,
