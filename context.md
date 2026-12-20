@@ -56,7 +56,7 @@ Every iteration was built iteratively, tested, and shipped continuously to GitHu
 | **v1.7** | `7de6b29` → `c6bc7f4` → `f2d97ca` — API & CSS Hardening | Fixed stale signature reloads (`inspect.signature`), fixed f-string CSS brace `NameError`, switched Google Gemini to its **native `v1beta/models/{model}:generateContent` REST API** (fixing 404s), and enabled Groq JSON mode + repair. |
 | **v1.8** | `272e1b3` — Multi-Turn Follow-Up Intelligence | Upgraded from single-turn replacement to full **multi-turn ChatGPT/Claude threads**: preserves all earlier messages, runs smart selective `answer_followup()` (only adds a diagram or quick quiz when relevant), and appends proactive AI tutor follow-up questions + clickable chips. |
 | **v1.9** | `9944042` → `4b2808e` — Gemini 3.x/4.x & Mobile Upload Fix | Filtered deprecated Gemini 1.x/2.0/2.5 models in favor of active **Gemini 3.x / 4.x** models; replaced `st.popover` with an inline persistent **`＋ Attach`** tray (`st.session_state.staged_attachment`) so iOS Safari & Android Chrome uploads never vanish. |
-| **v2.0** | **Final Browser-Verified Production Release** | Audited live app in real browser across Dark & Light modes. Fixed every Light-mode BaseWeb contrast issue (white-on-white textarea, black-on-black buttons, pitch-black selectboxes/dropdowns, solid black radio circles, invisible header/sidebar icons), pinned GitHub/Fork header to `position: absolute` (no longer floats while scrolling), aligned Dark & Light Mermaid diagrams via `theme: 'base'`, added multi-language Unicode/RTL Mermaid support (Urdu, Arabic, Hindi, Chinese, Roman Urdu + Noto fonts), upgraded deterministic script language detection, and balanced 2-column CSS Grid flashcards. |
+| **v2.0** | `caee9f6` → `0cdcef0` → `aaf3da5` — Final Browser-Verified Production Release | Audited live app in real browser across Dark & Light modes (`visual-concept-deconstructor-new.streamlit.app`). Fixed every Light-mode BaseWeb contrast issue (textarea, placeholder, secondary buttons, inline code pills, BaseWeb selectboxes/dropdown portals, unselected radio circles, off-state toggle, sidebar `<<`/`>>` arrows, GitHub icon filter), built a dedicated non-overlapping top header bar (`3.5rem` fixed header + offset `stMain`), aligned Dark & Light Mermaid diagrams via `theme: 'base'`, added multi-language Unicode/RTL Mermaid support (Urdu, Arabic, Hindi, Chinese, Roman Urdu + Noto fonts), upgraded deterministic script language detection, and balanced 2-column CSS Grid flashcards. |
 
 ---
 
@@ -122,13 +122,104 @@ Synthesized from 6 Dribbble EdTech references + Google Stitch (`DESIGN.md`):
 - **Ask-Scan-Solve & Virtual Study Buddy:** Electric lime Q&A chips, glowing study buddy orb, clean step-by-step answer cards.
 - **Authly / Nixtio & Anastasia EdTech:** Warm editorial cream & coral energy, soft lavender/mint pastel geometry, clean pill controls.
 
-### 4 Customizable Themes (Each Stabilized in Both Dark & Light Modes)
-| Theme | Dark Mode Palette | Light Mode Palette | Aesthetic Vibe |
+### 4 Customizable Themes — Complete Color Structure (Dark & Light Token Matrix)
+
+Every theme defines 22 semantic tokens in `src/ui.py` (`THEMES[theme_id][mode]`), mapped to CSS custom properties (`--bg-canvas`, `--surface-1..3`, `--border-subtle`, `--border-accent`, `--accent`, `--accent-bright`, `--accent-soft`, `--accent-ink`, `--warn*`, `--ok*`, `--text*`, plus Mermaid diagram tokens `mermaid_bg`, `mermaid_node`, `mermaid_edge_bg`):
+
+#### 1. Studyloop Emerald *(Default — Obsidian & Luminous Mint)*
+| Token | Dark Mode | Light Mode | Role |
 | :--- | :--- | :--- | :--- |
-| **1. Studyloop Emerald** *(Default)* | Canvas `#090E0C` · Accent `#10B981` / `#34D399` | Canvas `#F4FAF7` · Accent `#059669` | Deep focus obsidian + luminous emerald mint |
-| **2. Editorial Coral** | Canvas `#12100E` · Accent `#E85D3F` / `#FB8467` | Canvas `#FCF9F4` · Accent `#E85D3F` | Warm editorial notebook + coral & amber |
-| **3. Lime Ask & Solve** | Canvas `#0D110C` · Accent `#84CC16` / `#A3E635` | Canvas `#F7FBF3` · Accent `#65A30D` | Crisp energetic lime built for rapid Q&A |
-| **4. Aura Mint & Lilac** | Canvas `#0E0D17` · Accent `#2DD4BF` / `#A78BFA` | Canvas `#F5F3FA` · Accent `#0D9488` / `#7C3AED` | Twilight aqua-mint + calm lavender geometry |
+| `bg` | `#090E0C` | `#F4FAF7` | Main canvas background |
+| `surface_1` / `surface_2` / `surface_3` | `#101714` / `#151F1B` / `#1C2A24` | `#FFFFFF` / `#EDF6F1` / `#DFF0E7` | Cards, inputs/buttons, hover elevation |
+| `accent` / `accent_bright` | `#10B981` / `#34D399` | `#059669` / `#047857` | Primary buttons, active pills, diagram arrows |
+| `accent_soft` / `accent_ink` | `rgba(16,185,129,0.15)` / `#042819` | `#E4F7EE` / `#FFFFFF` | Accent card wash / primary button text |
+| `text` / `text_sec` / `text_muted` | `#F3FAF6` / `#A9C2B6` / `#7C968A` | `#0E1F18` / `#314C40` / `#587367` | Primary, secondary, and caption text |
+| `warn` / `ok_text` | `#FB7185` / `#D1FAE5` | `#DC2626` / `#065F46` | Misconception / caveat & correct quiz badges |
+| `mermaid_bg` / `mermaid_node` | `#0B120F` / `#13231C` | `#F7FCF9` / `#E5F6ED` | Diagram dotted viewport & concept node fill |
+
+#### 2. Editorial Coral *(Warm Cream, Coral & Amber — Anastasia & Stitch `DESIGN.md`)*
+| Token | Dark Mode | Light Mode |
+| :--- | :--- | :--- |
+| `bg` | `#12100E` | `#FCF9F4` |
+| `surface_1` / `surface_2` / `surface_3` | `#1A1714` / `#231F1B` / `#2E2823` | `#FFFFFF` / `#F4EFE7` / `#EAE2D7` |
+| `accent` / `accent_bright` | `#E85D3F` / `#FB8467` | `#E85D3F` / `#C84327` |
+| `text` / `text_sec` / `text_muted` | `#FAF5EF` / `#D1C5B9` / `#9A8E83` | `#18181B` / `#47433E` / `#6E6862` |
+| `mermaid_bg` / `mermaid_node` | `#151210` / `#261E19` | `#FFFDF9` / `#FFEDE9` |
+
+#### 3. Lime Ask & Solve *(Crisp Electric Lime — Ask-Scan-Solve & Study Buddy)*
+| Token | Dark Mode | Light Mode |
+| :--- | :--- | :--- |
+| `bg` | `#0D110C` | `#F7FBF3` |
+| `surface_1` / `surface_2` / `surface_3` | `#141A13` / `#1B231A` / `#242E22` | `#FFFFFF` / `#EEF5E8` / `#E1ECD8` |
+| `accent` / `accent_bright` | `#84CC16` / `#A3E635` | `#65A30D` / `#4D7C0F` |
+| `text` / `text_sec` / `text_muted` | `#F5FAF0` / `#BAC9B0` / `#87987E` | `#1A2412` / `#3E5030` / `#607353` |
+| `mermaid_bg` / `mermaid_node` | `#0F140E` / `#1C2717` | `#FAFDF7` / `#ECFCCB` |
+
+#### 4. Aura Mint & Lilac *(Twilight Aqua & Lavender — Authly & Nixtio)*
+| Token | Dark Mode | Light Mode |
+| :--- | :--- | :--- |
+| `bg` | `#0E0D17` | `#F5F3FA` |
+| `surface_1` / `surface_2` / `surface_3` | `#151423` / `#1D1B2E` / `#27243D` | `#FFFFFF` / `#EDE9F7` / `#E1DAF0` |
+| `accent` / `accent_bright` | `#2DD4BF` / `#5EEAD4` | `#0D9488` / `#7C3AED` |
+| `text` / `text_sec` / `text_muted` | `#F5F3FF` / `#C4BEDB` / `#8F88AD` | `#1A152E` / `#443B63` / `#6B618C` |
+| `mermaid_bg` / `mermaid_node` | `#11101C` / `#1F1B36` | `#FAF9FD` / `#EDE9FE` |
+
+---
+
+## 6B. Complete Data Schemas (`src/schemas.py`)
+
+Every LLM response is validated strictly against Pydantic v2 schemas before reaching the UI:
+
+```python
+ConceptItem        # id (ASCII snake_case), label (<6 words), definition, evidence_span
+RelationshipItem   # source (concept id), relation (verb phrase), target (concept id)
+ExtractionResult   # is_educational, refusal_reason, detected_language, detected_subject,
+                   # detected_level, topic, user_intent, cleaned_text, concepts[], relationships[], key_terms[]
+
+ExplanationSection # heading, content (Markdown), style (summary|steps|comparison|formula|takeaway|detail)
+ExplanationResult  # headline (one-line direct answer), sections[], key_takeaways[]
+
+DiagramResult      # diagram_type (flowchart|mindmap|graph|sequenceDiagram), mermaid_code,
+                   # caption, used_fallback, model_used
+
+AnalogyMapping     # real_world, concept
+AnalogyResult      # title, analogy_text (60-120 words), style_used, mappings[], breaks_down (caveat)
+
+QuizOption         # label (A-D), text, is_correct, explanation
+QuizQuestion       # skill (identify_incorrect|distinguish_concepts|apply_scenario),
+                   # misconception_targeted, question, options[4], related_concept_id
+QuizResult         # questions[3]
+
+FlashcardItem      # front, back
+RagCitation        # source_name, page_label, snippet, score
+
+FollowupReply      # reply_id, user_prompt, answer_markdown, mermaid_code (optional),
+                   # quick_quiz (optional QuizQuestion), tutor_question, suggested_followups[],
+                   # rag_citations[], model_used, elapsed_seconds
+
+StudyPack          # request_id, user_prompt, extraction, explanation, diagram, analogy,
+                   # quiz, flashcards[], tutor_question, suggested_followups[],
+                   # rag_citations[], models_used[], elapsed_seconds, is_demo
+```
+
+---
+
+## 6C. UI Component & HTML/SVG Markup Structure (`src/ui.py`, `src/mermaid_utils.py`, `assets/logo.svg`)
+
+### Custom Neural-Prism SVG Logo (`assets/logo.svg` & `build_logo_svg()`)
+- `40×40` rounded obsidian badge (`rx="12"`, dynamic theme border stroke) containing a soft glowing circle, geometric triangle prism, diagonal accent beam, and 3 interconnected concept nodes (`accent_bright`, `#F8FAFC`, `accent`). Used in browser favicon, sidebar header, and top brand bar.
+
+### Semantic HTML/CSS Markup Classes
+| Component | Markup Classes | Purpose & Behavior |
+| :--- | :--- | :--- |
+| **Dedicated Top Bar** | `header[data-testid="stHeader"]` + `section[data-testid="stMain"]` | Fixed `3.5rem` solid-background header bar; `stMain` offset `margin-top: 3.5rem` so scrolled content never collides with `Fork`/GitHub/`>>`. |
+| **Brand Strip** | `.sl-brand-row`, `.sl-brand-left`, `.sl-wordmark`, `.sl-subword`, `.sl-dot`, `.sl-streak-pill` | Dynamic SVG logo, live integrated provider + active theme badge, pulsing dot, and session counter pill. |
+| **Animated Orb Hero** | `.sl-hero`, `.sl-orb-wrap`, `.sl-orb` (`::after` dashed ring), `.sl-eyebrow`, `.sl-hero-title` | Floating 3D-lit radial orb (`vcdOrbFloat 4.8s`), spinning orbital ring (`vcdRingSpin 22s`), responsive `clamp()` display heading. |
+| **ChatGPT-Style Thread** | `.sl-chat-user`, `.sl-chat-user-meta` | Right-aligned rounded prompt bubble (`18px 18px 4px 18px`) preserving full multi-turn history above every Study Pack & Follow-up card. |
+| **Bento KPI & Cards** | `.sl-kpi-grid`, `.sl-kpi`, `.sl-card`, `.sl-card.accent`, `.sl-card.warn`, `.sl-chips`, `.sl-chip` | 4-col desktop / 2-col mobile KPI grid (`tabular-nums`), gradient accent Direct Answer / Analogy cards, warning Caveat cards, pill metadata tags. |
+| **Quiz & Flashcards** | `.sl-feedback-ok`, `.sl-feedback-err`, `.sl-fc-grid`, `.sl-flashcard`, `.sl-fc-front`, `.sl-fc-back` | Semantic green/coral instant quiz feedback banners and balanced 2-column CSS Grid flashcards (1-col on mobile `<= 768px`). |
+| **Theme Customizer** | `.sl-theme-card`, `.sl-theme-card.active`, `.sl-swatches`, `.sl-swatch` | 4 visual palette preview cards with 4 circular color swatches and one-click live apply. |
+| **Interactive Mermaid Frame** | `.frame`, `.toolbar`, `.viewport`, `#diagram-wrap`, `.fallback-flow`, `.fallback-node` | Sandboxed `components.html` iframe with dotted canvas, zoom `−`/`100%`/`+`, **Download SVG**, `theme: 'base'` synced tokens, Noto Arabic/Devanagari fonts, RTL `unicode-bidi: plaintext`, and client-side structured fallback. |
 
 ### Typography, Motion & Accessibility
 - **Fonts:** `Plus Jakarta Sans` (UI & headings) + `Noto Sans Arabic` & `Noto Sans Devanagari` (multi-language/RTL) + `Source Code Pro` (code/equations).
