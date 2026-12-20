@@ -44,17 +44,23 @@ PREFERRED_GROQ_VISION_KEYWORDS = [
 ]
 
 PREFERRED_GEMINI_KEYWORDS = [
-    "gemini-2.5-flash",
-    "gemini-2.0-flash",
-    "gemini-2.5-pro",
-    "gemini-1.5-flash",
-    "gemini-",
+    "gemini-4",
+    "gemini-3.8-flash",
+    "gemini-3.7-flash",
+    "gemini-3.6-flash",
+    "gemini-3.5-flash",
+    "gemini-3-flash",
+    "gemini-flash-latest",
+    "gemini-3",
+    "gemini-pro-latest",
 ]
 
 FALLBACK_GEMINI_MODELS = [
-    "gemini-2.5-flash",
-    "gemini-2.0-flash",
-    "gemini-1.5-flash",
+    "gemini-3.8-flash",
+    "gemini-3.6-flash",
+    "gemini-3.5-flash",
+    "gemini-3-flash-preview",
+    "gemini-flash-latest",
 ]
 
 _CACHE_LOCK = threading.Lock()
@@ -162,6 +168,7 @@ def _discover_gemini_models(api_key: str = "", force_refresh: bool = False) -> t
     skip = (
         "embedding", "aqa", "imagen", "veo", "tts", "audio",
         "robotics", "computer-use", "-image", "native-audio", "live",
+        "gemini-1.", "gemini-2.0", "gemini-2.5",
     )
     for item in items:
         methods = item.get("supportedGenerationMethods") or []
@@ -174,7 +181,14 @@ def _discover_gemini_models(api_key: str = "", force_refresh: bool = False) -> t
             continue
         models.append(mid)
 
-    models = sorted(set(models), key=lambda m: (_rank_model(m, PREFERRED_GEMINI_KEYWORDS), m))
+    def _gemini_sort_key(m: str) -> tuple[int, float, int, str]:
+        rank = _rank_model(m, PREFERRED_GEMINI_KEYWORDS)
+        ver_match = re.search(r"gemini-(\d+(?:\.\d+)?)", m.lower())
+        ver = float(ver_match.group(1)) if ver_match else 0.0
+        is_flash = 0 if "flash" in m.lower() else 1
+        return (rank, -ver, is_flash, m)
+
+    models = sorted(set(models), key=_gemini_sort_key)
     if not models:
         models = list(FALLBACK_GEMINI_MODELS)
 
@@ -512,10 +526,10 @@ class MultiModelClient:
         for prov in prov_order:
             t_mods, v_mods = discover_free_models(prov, self.provider_keys[prov])
             pool = v_mods if need_vision else t_mods
-            for mid in pool[:3]:
+            for mid in pool[:6]:
                 _add(prov, mid)
 
-        return plan[:8]
+        return plan[:12]
 
     def call_json(
         self,
