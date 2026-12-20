@@ -824,7 +824,7 @@ def inject_custom_css(theme_id: str = "emerald", mode: str = "dark") -> None:
         }}
 
         /* ChatGPT-style User Prompt Bubble */
-        .sl-chat-user {
+        .sl-chat-user {{
             background: var(--surface-2);
             border: 1px solid var(--border-subtle);
             border-radius: 18px 18px 4px 18px;
@@ -835,13 +835,13 @@ def inject_custom_css(theme_id: str = "emerald", mode: str = "dark") -> None:
             font-size: 0.95rem;
             line-height: 1.5;
             animation: vcdFadeUp 260ms ease-out;
-        }
-        .sl-chat-user-meta {
+        }}
+        .sl-chat-user-meta {{
             font-size: 0.72rem;
             font-weight: 700;
             color: var(--accent-bright);
             margin-bottom: 3px;
-        }
+        }}
 
         /* Mobile Optimization */
         @media (max-width: 768px) {{
