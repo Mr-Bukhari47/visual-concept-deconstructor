@@ -390,8 +390,11 @@ def inject_custom_css(theme_id: str = "emerald", mode: str = "dark") -> None:
         [data-testid="collapsedControl"] svg path,
         [data-testid="stExpandSidebarButton"] svg,
         [data-testid="stExpandSidebarButton"] svg path {{
-            color: var(--text-primary) !important;
-            fill: var(--text-primary) !important;
+            color: {t["text"]} !important;
+            fill: {t["text"]} !important;
+        }}
+        header[data-testid="stHeader"] img {{
+            filter: {"invert(1) brightness(0.15)" if mode == "light" else "none"} !important;
         }}
         #MainMenu, footer {{ visibility: hidden; }}
 
@@ -798,86 +801,90 @@ def inject_custom_css(theme_id: str = "emerald", mode: str = "dark") -> None:
             box-shadow: 0 0 0 3px var(--accent-soft) !important;
         }}
 
-        /* Selectbox & Dropdown Popup Menu — override BaseWeb dark Emotion backgrounds in Light mode */
-        div[data-testid="stSelectbox"] [data-baseweb="select"],
-        div[data-testid="stSelectbox"] [data-baseweb="select"] > div,
-        div[data-testid="stSelectbox"] [data-baseweb="select"] > div > div {{
-            background: var(--surface-2) !important;
-            background-color: var(--surface-2) !important;
-            border-color: var(--border-subtle) !important;
-            border-radius: var(--radius-md) !important;
-            color: var(--text-primary) !important;
+        /* Selectbox & Dropdown Portal Menu — direct hex overrides for body-level BaseWeb portals */
+        [data-testid="stSelectbox"] [data-baseweb="select"],
+        [data-testid="stSelectbox"] [data-baseweb="select"] > div,
+        [data-testid="stSelectbox"] [data-baseweb="select"] > div > div,
+        [data-testid="stSelectbox"] [data-baseweb="select"] > div > div > div {{
+            background: {t["surface_2"]} !important;
+            background-color: {t["surface_2"]} !important;
+            border-color: {t["border"]} !important;
+            border-radius: 12px !important;
+            color: {t["text"]} !important;
         }}
-        div[data-testid="stSelectbox"] [data-baseweb="select"] span,
-        div[data-testid="stSelectbox"] [data-baseweb="select"] div,
-        div[data-testid="stSelectbox"] [data-baseweb="select"] input {{
-            color: var(--text-primary) !important;
-            -webkit-text-fill-color: var(--text-primary) !important;
+        [data-testid="stSelectbox"] [data-baseweb="select"] *,
+        [data-testid="stSelectbox"] [data-baseweb="select"] input {{
+            color: {t["text"]} !important;
+            -webkit-text-fill-color: {t["text"]} !important;
         }}
-        div[data-testid="stSelectbox"] [data-baseweb="select"] svg,
-        div[data-testid="stSelectbox"] [data-baseweb="select"] svg path {{
-            fill: var(--text-primary) !important;
-            color: var(--text-primary) !important;
+        [data-testid="stSelectbox"] [data-baseweb="select"] svg,
+        [data-testid="stSelectbox"] [data-baseweb="select"] svg path {{
+            fill: {t["text"]} !important;
+            color: {t["text"]} !important;
         }}
-        div[data-baseweb="popover"],
-        div[data-baseweb="popover"] > div,
-        div[data-baseweb="popover"] div[data-baseweb="menu"],
-        div[data-baseweb="popover"] ul,
-        ul[data-baseweb="menu"],
-        ul[role="listbox"] {{
-            background: var(--surface-1) !important;
-            background-color: var(--surface-1) !important;
-            border: 1px solid var(--border-subtle) !important;
-            border-radius: var(--radius-md) !important;
-            color: var(--text-primary) !important;
+        [data-baseweb="popover"],
+        [data-baseweb="popover"] > div,
+        [data-baseweb="popover"] > div > div,
+        [data-baseweb="menu"],
+        [role="listbox"],
+        [role="listbox"] > div {{
+            background: {t["surface_1"]} !important;
+            background-color: {t["surface_1"]} !important;
+            border-color: {t["border"]} !important;
+            color: {t["text"]} !important;
         }}
-        div[data-baseweb="popover"] li,
-        li[role="option"] {{
-            background: var(--surface-1) !important;
-            background-color: var(--surface-1) !important;
-            color: var(--text-primary) !important;
+        [role="option"],
+        [role="option"] * {{
+            background: {t["surface_1"]} !important;
+            background-color: {t["surface_1"]} !important;
+            color: {t["text"]} !important;
         }}
-        div[data-baseweb="popover"] li:hover,
-        li[role="option"]:hover,
-        li[role="option"][aria-selected="true"] {{
-            background: var(--accent-soft) !important;
-            background-color: var(--accent-soft) !important;
-            color: var(--accent-bright) !important;
+        [role="option"]:hover,
+        [role="option"]:hover *,
+        [role="option"][aria-selected="true"],
+        [role="option"][aria-selected="true"] * {{
+            background: {t["accent_soft"]} !important;
+            background-color: {t["accent_soft"]} !important;
+            color: {t["accent_bright"]} !important;
         }}
 
         /* Labels & Off-State Toggle visibility in Light Mode */
         .stTextArea label, .stTextInput label, .stSelectbox label, .stFileUploader label, .stToggle label {{
-            color: var(--text-secondary) !important;
+            color: {t["text_sec"]} !important;
             font-weight: 600 !important;
             font-size: 0.82rem !important;
         }}
         .stToggle label p {{
-            color: var(--text-primary) !important;
+            color: {t["text"]} !important;
         }}
         div[data-testid="stCheckbox"] label > div:first-child {{
-            background-color: var(--surface-3) !important;
-            border: 1px solid var(--border-accent) !important;
+            background-color: {t["surface_3"]} !important;
+            border: 1px solid {t["border_accent"]} !important;
         }}
 
         /* Radio buttons — crisp hollow circles when unselected, accent ring when selected */
         div[data-testid="stRadio"] label p {{
-            color: var(--text-primary) !important;
+            color: {t["text"]} !important;
             font-size: 0.92rem !important;
             line-height: 1.45 !important;
         }}
-        div[data-testid="stRadio"] [role="radiogroup"] label > div:first-child {{
-            background-color: var(--surface-1) !important;
-            border: 2px solid var(--text-muted) !important;
+        div[data-testid="stRadio"] label > div:first-child {{
+            background: {t["surface_1"]} !important;
+            background-color: {t["surface_1"]} !important;
+            border: 2px solid {t["text_muted"]} !important;
         }}
-        div[data-testid="stRadio"] [role="radiogroup"] label > div:first-child > div {{
-            background-color: transparent !important;
+        div[data-testid="stRadio"] label > div:first-child > div {{
+            background: {t["surface_1"]} !important;
+            background-color: {t["surface_1"]} !important;
         }}
-        div[data-testid="stRadio"] [role="radiogroup"] label:has(input:checked) > div:first-child {{
-            border-color: var(--accent) !important;
-            background-color: var(--accent) !important;
+        div[data-testid="stRadio"] label:has(input:checked) > div:first-child {{
+            border-color: {t["accent"]} !important;
+            background: {t["accent"]} !important;
+            background-color: {t["accent"]} !important;
         }}
-        div[data-testid="stRadio"] [role="radiogroup"] label:has(input:checked) > div:first-child > div {{
-            background-color: var(--accent-ink) !important;
+        div[data-testid="stRadio"] label:has(input:checked) > div:first-child > div {{
+            background: {t["accent_ink"]} !important;
+            background-color: {t["accent_ink"]} !important;
         }}
 
         /* File Uploader & Expander */
