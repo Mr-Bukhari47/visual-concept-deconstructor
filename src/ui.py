@@ -352,17 +352,23 @@ def inject_custom_css(theme_id: str = "emerald", mode: str = "dark") -> None:
             transition: background 260ms ease, color 200ms ease;
         }}
 
-        /* Pin GitHub / Fork / Share header at top corner — NEVER floats down while scrolling! */
+        /* Dedicated non-overlapping top header bar (Fork / GitHub stay anchored in top corner, NEVER overlapping scrolled content!) */
         header[data-testid="stHeader"] {{
-            position: absolute !important;
+            position: fixed !important;
             top: 0 !important;
             left: 0 !important;
             right: 0 !important;
-            z-index: 40 !important;
-            background: transparent !important;
+            height: 3.5rem !important;
+            z-index: 90 !important;
+            background: var(--bg-canvas) !important;
+            border-bottom: 1px solid var(--border-subtle) !important;
             box-shadow: none !important;
         }}
-        /* Make top header & sidebar toggle icons 100% crisp in BOTH Light and Dark mode */
+        section[data-testid="stMain"] {{
+            margin-top: 3.5rem !important;
+            height: calc(100vh - 3.5rem) !important;
+        }}
+        /* Make top header, Fork, GitHub SVG paths, & sidebar toggle arrows 100% crisp in BOTH Light and Dark mode */
         header[data-testid="stHeader"] button,
         header[data-testid="stHeader"] a,
         header[data-testid="stHeader"] span,
@@ -375,10 +381,15 @@ def inject_custom_css(theme_id: str = "emerald", mode: str = "dark") -> None:
             background: transparent !important;
         }}
         header[data-testid="stHeader"] svg,
+        header[data-testid="stHeader"] svg path,
         [data-testid="stToolbar"] svg,
+        [data-testid="stToolbar"] svg path,
         [data-testid="stSidebarCollapseButton"] svg,
+        [data-testid="stSidebarCollapseButton"] svg path,
         [data-testid="collapsedControl"] svg,
-        [data-testid="stExpandSidebarButton"] svg {{
+        [data-testid="collapsedControl"] svg path,
+        [data-testid="stExpandSidebarButton"] svg,
+        [data-testid="stExpandSidebarButton"] svg path {{
             color: var(--text-primary) !important;
             fill: var(--text-primary) !important;
         }}
@@ -386,7 +397,7 @@ def inject_custom_css(theme_id: str = "emerald", mode: str = "dark") -> None:
 
         .block-container {{
             max-width: 1080px !important;
-            padding-top: 4.4rem !important;
+            padding-top: 1.25rem !important;
             padding-bottom: 4rem !important;
             padding-left: 1.5rem !important;
             padding-right: 1.5rem !important;
@@ -753,59 +764,65 @@ def inject_custom_css(theme_id: str = "emerald", mode: str = "dark") -> None:
             color: var(--accent-ink) !important;
         }}
 
-        /* Textarea & TextInput — fixes white-on-white typed text & placeholder in Light mode! */
-        .stTextArea [data-baseweb="textarea"],
-        .stTextArea [data-baseweb="base-input"],
-        .stTextInput [data-baseweb="input"],
-        .stTextInput [data-baseweb="base-input"] {{
+        /* Textarea & TextInput — override Emotion dark-base backgrounds directly on EVERY inner layer */
+        div[data-testid="stTextArea"] [data-baseweb="textarea"],
+        div[data-testid="stTextArea"] [data-baseweb="base-input"],
+        div[data-testid="stTextArea"] > div > div,
+        div[data-testid="stTextInput"] [data-baseweb="input"],
+        div[data-testid="stTextInput"] [data-baseweb="base-input"],
+        div[data-testid="stTextInput"] > div > div {{
             background: var(--surface-2) !important;
             background-color: var(--surface-2) !important;
             border: 1px solid var(--border-subtle) !important;
             border-radius: var(--radius-md) !important;
         }}
-        .stTextArea textarea,
-        .stTextInput input {{
-            background: transparent !important;
-            background-color: transparent !important;
+        div[data-testid="stTextArea"] textarea,
+        div[data-testid="stTextInput"] input {{
+            background: var(--surface-2) !important;
+            background-color: var(--surface-2) !important;
             color: var(--text-primary) !important;
             -webkit-text-fill-color: var(--text-primary) !important;
             caret-color: var(--accent) !important;
-            border: none !important;
             font-size: 0.94rem !important;
             line-height: 1.5 !important;
         }}
-        .stTextArea textarea::placeholder,
-        .stTextInput input::placeholder {{
+        div[data-testid="stTextArea"] textarea::placeholder,
+        div[data-testid="stTextInput"] input::placeholder {{
             color: var(--text-muted) !important;
             -webkit-text-fill-color: var(--text-muted) !important;
             opacity: 1 !important;
         }}
-        .stTextArea [data-baseweb="textarea"]:focus-within,
-        .stTextInput [data-baseweb="input"]:focus-within {{
+        div[data-testid="stTextArea"] [data-baseweb="textarea"]:focus-within,
+        div[data-testid="stTextInput"] [data-baseweb="input"]:focus-within {{
             border-color: var(--accent) !important;
             box-shadow: 0 0 0 3px var(--accent-soft) !important;
         }}
 
-        /* Selectbox & Dropdown Popup Menu — fixes pitch-black selects & menus in Light mode! */
-        .stSelectbox [data-baseweb="select"] > div {{
+        /* Selectbox & Dropdown Popup Menu — override BaseWeb dark Emotion backgrounds in Light mode */
+        div[data-testid="stSelectbox"] [data-baseweb="select"],
+        div[data-testid="stSelectbox"] [data-baseweb="select"] > div,
+        div[data-testid="stSelectbox"] [data-baseweb="select"] > div > div {{
             background: var(--surface-2) !important;
             background-color: var(--surface-2) !important;
-            border: 1px solid var(--border-subtle) !important;
+            border-color: var(--border-subtle) !important;
             border-radius: var(--radius-md) !important;
             color: var(--text-primary) !important;
         }}
-        .stSelectbox [data-baseweb="select"] span,
-        .stSelectbox [data-baseweb="select"] div,
-        .stSelectbox [data-baseweb="select"] input {{
+        div[data-testid="stSelectbox"] [data-baseweb="select"] span,
+        div[data-testid="stSelectbox"] [data-baseweb="select"] div,
+        div[data-testid="stSelectbox"] [data-baseweb="select"] input {{
             color: var(--text-primary) !important;
             -webkit-text-fill-color: var(--text-primary) !important;
         }}
-        .stSelectbox [data-baseweb="select"] svg {{
+        div[data-testid="stSelectbox"] [data-baseweb="select"] svg,
+        div[data-testid="stSelectbox"] [data-baseweb="select"] svg path {{
             fill: var(--text-primary) !important;
             color: var(--text-primary) !important;
         }}
         div[data-baseweb="popover"],
         div[data-baseweb="popover"] > div,
+        div[data-baseweb="popover"] div[data-baseweb="menu"],
+        div[data-baseweb="popover"] ul,
         ul[data-baseweb="menu"],
         ul[role="listbox"] {{
             background: var(--surface-1) !important;
@@ -814,17 +831,21 @@ def inject_custom_css(theme_id: str = "emerald", mode: str = "dark") -> None:
             border-radius: var(--radius-md) !important;
             color: var(--text-primary) !important;
         }}
+        div[data-baseweb="popover"] li,
         li[role="option"] {{
-            background: transparent !important;
+            background: var(--surface-1) !important;
+            background-color: var(--surface-1) !important;
             color: var(--text-primary) !important;
         }}
+        div[data-baseweb="popover"] li:hover,
         li[role="option"]:hover,
         li[role="option"][aria-selected="true"] {{
             background: var(--accent-soft) !important;
+            background-color: var(--accent-soft) !important;
             color: var(--accent-bright) !important;
         }}
 
-        /* Labels */
+        /* Labels & Off-State Toggle visibility in Light Mode */
         .stTextArea label, .stTextInput label, .stSelectbox label, .stFileUploader label, .stToggle label {{
             color: var(--text-secondary) !important;
             font-weight: 600 !important;
@@ -833,8 +854,12 @@ def inject_custom_css(theme_id: str = "emerald", mode: str = "dark") -> None:
         .stToggle label p {{
             color: var(--text-primary) !important;
         }}
+        div[data-testid="stCheckbox"] label > div:first-child {{
+            background-color: var(--surface-3) !important;
+            border: 1px solid var(--border-accent) !important;
+        }}
 
-        /* Radio buttons — fixes solid black circles in Light mode! */
+        /* Radio buttons — crisp hollow circles when unselected, accent ring when selected */
         div[data-testid="stRadio"] label p {{
             color: var(--text-primary) !important;
             font-size: 0.92rem !important;
@@ -844,9 +869,15 @@ def inject_custom_css(theme_id: str = "emerald", mode: str = "dark") -> None:
             background-color: var(--surface-1) !important;
             border: 2px solid var(--text-muted) !important;
         }}
+        div[data-testid="stRadio"] [role="radiogroup"] label > div:first-child > div {{
+            background-color: transparent !important;
+        }}
         div[data-testid="stRadio"] [role="radiogroup"] label:has(input:checked) > div:first-child {{
             border-color: var(--accent) !important;
             background-color: var(--accent) !important;
+        }}
+        div[data-testid="stRadio"] [role="radiogroup"] label:has(input:checked) > div:first-child > div {{
+            background-color: var(--accent-ink) !important;
         }}
 
         /* File Uploader & Expander */
@@ -970,7 +1001,7 @@ def inject_custom_css(theme_id: str = "emerald", mode: str = "dark") -> None:
         /* Mobile Optimization */
         @media (max-width: 768px) {{
             .block-container {{
-                padding-top: 4.1rem !important;
+                padding-top: 1rem !important;
                 padding-left: 0.85rem !important;
                 padding-right: 0.85rem !important;
                 padding-bottom: 3.5rem !important;
