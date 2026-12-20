@@ -1,11 +1,11 @@
-"""Multi-provider free LLM client supporting Google Gemini, Groq, and OpenRouter.
+"""Multi-provider free LLM client supporting Google Gemini (native REST), Groq, and OpenRouter.
 
-Fixes & capabilities:
-- Reads ALL configured keys from Streamlit Secrets / environment (including nested sections).
-- Live-discovers models for Gemini, Groq, and OpenRouter with thread-safe caching.
-- Lists ALL models from ALL integrated providers in one unified selector (`provider:model_id`).
-- Strictly honors the user's selected model first; in `auto` mode, smart-switches per task
-  (e.g. Gemini Flash for Vision OCR & reasoning, Qwen/Llama on Groq for ultra-fast text).
+Fixes:
+- Calls Google Gemini's native `v1beta/models/{model}:generateContent` endpoint directly with
+  `responseMimeType: "application/json"` (eliminates OpenAI-compat 404s and image-gen model noise).
+- Passes `response_format={"type": "json_object"}` on Groq (with automatic fallback if a model
+  rejects it) and increases `max_tokens` to 4096 so reasoning models never truncate mid-JSON.
+- Repairs common LLM JSON quirks (trailing commas, <think> blocks, markdown fences).
 """
 
 from __future__ import annotations
@@ -23,18 +23,16 @@ from openai import OpenAI
 from src.config import PREFERRED_TEXT_MODEL_KEYWORDS, PREFERRED_VISION_MODEL_KEYWORDS
 
 GROQ_BASE_URL = "https://api.groq.com/openai/v1"
-GEMINI_BASE_URL = "https://generativelanguage.googleapis.com/v1beta/openai/"
 GEMINI_MODELS_URL = "https://generativelanguage.googleapis.com/v1beta/models"
 OPENROUTER_BASE_URL = "https://openrouter.ai/api/v1"
 
 PREFERRED_GROQ_TEXT_KEYWORDS = [
+    "llama-3.3-70b",
     "qwen/",
     "qwen",
-    "llama-3.3-70b",
-    "gpt-oss-120b",
-    "gpt-oss-20b",
     "llama-4",
     "llama-3.1-8b",
+    "gpt-oss-120b",
 ]
 
 PREFERRED_GROQ_VISION_KEYWORDS = [
@@ -47,17 +45,15 @@ PREFERRED_GROQ_VISION_KEYWORDS = [
 
 PREFERRED_GEMINI_KEYWORDS = [
     "gemini-2.5-flash",
-    "gemini-2.5-pro",
     "gemini-2.0-flash",
+    "gemini-2.5-pro",
     "gemini-1.5-flash",
     "gemini-",
 ]
 
 FALLBACK_GEMINI_MODELS = [
     "gemini-2.5-flash",
-    "gemini-2.5-flash-lite",
     "gemini-2.0-flash",
-    "gemini-2.5-pro",
     "gemini-1.5-flash",
 ]
 
@@ -80,7 +76,6 @@ def _read_secret(name: str) -> str:
         val = st.secrets.get(name, "")
         if val and str(val).strip() and "your-key-here" not in str(val):
             return str(val).strip()
-        # Check common nested tables in secrets.toml
         for section in ("secrets", "api_keys", "keys", "general"):
             sub = st.secrets.get(section)
             if isinstance(sub, dict) and name in sub:
@@ -104,9 +99,7 @@ def _infer_provider(key: str, default: str = "openrouter") -> str:
 
 
 def get_all_provider_keys(override_key: str = "") -> dict[str, str]:
-    """Return provider -> api_key for every integrated provider."""
     found: dict[str, str] = {}
-
     if override_key and override_key.strip():
         k = override_key.strip()
         found[_infer_provider(k, "groq")] = k
@@ -124,12 +117,10 @@ def get_all_provider_keys(override_key: str = "") -> dict[str, str]:
         if val:
             prov = _infer_provider(val, default_prov)
             found.setdefault(prov, val)
-
     return found
 
 
 def get_api_credentials(override_key: str = "") -> tuple[str, str]:
-    """Return primary (api_key, provider) in priority order."""
     all_keys = get_all_provider_keys(override_key)
     for prov in ("gemini", "groq", "openrouter"):
         if prov in all_keys:
@@ -168,7 +159,10 @@ def _discover_gemini_models(api_key: str = "", force_refresh: bool = False) -> t
         return list(FALLBACK_GEMINI_MODELS), list(FALLBACK_GEMINI_MODELS)
 
     models: list[str] = []
-    skip = ("embedding", "aqa", "imagen", "veo", "tts", "audio", "robotics", "computer-use")
+    skip = (
+        "embedding", "aqa", "imagen", "veo", "tts", "audio",
+        "robotics", "computer-use", "-image", "native-audio", "live",
+    )
     for item in items:
         methods = item.get("supportedGenerationMethods") or []
         if "generateContent" not in methods:
@@ -197,9 +191,8 @@ def _discover_groq_models(api_key: str = "", force_refresh: bool = False) -> tup
             return list(cache["text"]), list(cache["vision"])
 
     fallback_text = [
-        "qwen/qwen3-32b",
         "llama-3.3-70b-versatile",
-        "openai/gpt-oss-120b",
+        "qwen/qwen3-32b",
         "llama-3.1-8b-instant",
     ]
     fallback_vision = [
@@ -259,7 +252,6 @@ def _discover_openrouter_models(force_refresh: bool = False) -> tuple[list[str],
     fallback_text = [
         "qwen/qwen3-next-80b-a3b-instruct:free",
         "qwen/qwen2.5-72b-instruct:free",
-        "google/gemini-2.0-flash-exp:free",
         "meta-llama/llama-3.3-70b-instruct:free",
     ]
     fallback_vision = [
@@ -319,7 +311,6 @@ def discover_free_models(
     api_key: str = "",
     force_refresh: bool = False,
 ) -> tuple[list[str], list[str]]:
-    """Discover live text and vision models for the specified provider."""
     if provider == "gemini":
         return _discover_gemini_models(api_key=api_key, force_refresh=force_refresh)
     if provider == "groq":
@@ -328,7 +319,6 @@ def discover_free_models(
 
 
 def list_all_selectable_models(provider_keys: dict[str, str]) -> list[tuple[str, str]]:
-    """Return [(value, display_label), ...] across ALL connected providers."""
     options: list[tuple[str, str]] = [("auto", "Auto (Smart Switch · Best per task)")]
     seen: set[str] = set()
 
@@ -342,50 +332,126 @@ def list_all_selectable_models(provider_keys: dict[str, str]) -> list[tuple[str,
             if val not in seen:
                 seen.add(val)
                 options.append((val, f"{label_prefix} · {mid}"))
-
     return options
 
 
 def extract_json_object(raw_text: str) -> dict[str, Any]:
-    """Robustly extract a JSON object from LLM output, stripping <think> tags and fences."""
+    """Extract and lightly repair a JSON object from LLM output."""
     text = (raw_text or "").strip()
     text = re.sub(r"<think>[\s\S]*?</think>", "", text, flags=re.IGNORECASE).strip()
     fence = re.search(r"```(?:json)?\s*([\s\S]*?)```", text, re.IGNORECASE)
     if fence:
         text = fence.group(1).strip()
 
-    try:
-        parsed = json.loads(text)
-        if isinstance(parsed, dict):
-            return parsed
-    except Exception:
-        pass
-
     start = text.find("{")
     end = text.rfind("}")
     if start != -1 and end > start:
-        candidate = text[start : end + 1]
-        parsed = json.loads(candidate)
-        if isinstance(parsed, dict):
-            return parsed
+        text = text[start : end + 1]
+
+    for candidate in (
+        text,
+        re.sub(r",\s*([}\]])", r"\1", text),  # remove trailing commas
+    ):
+        try:
+            parsed = json.loads(candidate, strict=False)
+            if isinstance(parsed, dict):
+                return parsed
+        except Exception:
+            pass
 
     raise ValueError("Model response did not contain a valid JSON object.")
 
 
-def _make_openai_client(provider: str, api_key: str) -> OpenAI:
-    if provider == "groq":
-        return OpenAI(base_url=GROQ_BASE_URL, api_key=api_key, timeout=45.0)
-    if provider == "gemini":
-        return OpenAI(base_url=GEMINI_BASE_URL, api_key=api_key, timeout=45.0)
-    return OpenAI(
-        base_url=OPENROUTER_BASE_URL,
-        api_key=api_key,
-        default_headers={
+def _call_gemini_native(
+    api_key: str,
+    model_id: str,
+    system_prompt: str,
+    user_text: str,
+    image_b64: Optional[str] = None,
+    image_mime: str = "image/jpeg",
+    temperature: float = 0.25,
+) -> dict[str, Any]:
+    """Call Google Gemini native generateContent REST API with JSON mime type."""
+    url = f"https://generativelanguage.googleapis.com/v1beta/models/{model_id}:generateContent"
+    parts: list[dict[str, Any]] = [{"text": user_text}]
+    if image_b64:
+        parts.append({"inlineData": {"mimeType": image_mime, "data": image_b64}})
+
+    payload: dict[str, Any] = {
+        "systemInstruction": {"parts": [{"text": system_prompt}]},
+        "contents": [{"role": "user", "parts": parts}],
+        "generationConfig": {
+            "temperature": temperature,
+            "maxOutputTokens": 4096,
+            "responseMimeType": "application/json",
+        },
+    }
+    resp = httpx.post(url, params={"key": api_key}, json=payload, timeout=45.0)
+    if resp.status_code >= 400:
+        raise RuntimeError(f"Error code: {resp.status_code} - {resp.text[:160]}")
+    body = resp.json()
+    candidates = body.get("candidates") or []
+    if not candidates:
+        raise RuntimeError("Gemini returned no candidates.")
+    text_parts = [
+        p.get("text", "")
+        for p in (candidates[0].get("content", {}).get("parts") or [])
+        if p.get("text")
+    ]
+    return extract_json_object("\n".join(text_parts))
+
+
+def _call_openai_compat(
+    provider: str,
+    api_key: str,
+    model_id: str,
+    system_prompt: str,
+    user_text: str,
+    image_b64: Optional[str] = None,
+    image_mime: str = "image/jpeg",
+    temperature: float = 0.25,
+) -> dict[str, Any]:
+    base_url = GROQ_BASE_URL if provider == "groq" else OPENROUTER_BASE_URL
+    headers = {}
+    if provider == "openrouter":
+        headers = {
             "HTTP-Referer": "https://visual-concept-deconstructor.streamlit.app",
             "X-Title": "Visual Concept Deconstructor",
-        },
-        timeout=45.0,
-    )
+        }
+    client = OpenAI(base_url=base_url, api_key=api_key, default_headers=headers or None, timeout=45.0)
+
+    if image_b64:
+        user_content: Any = [
+            {"type": "text", "text": user_text},
+            {"type": "image_url", "image_url": {"url": f"data:{image_mime};base64,{image_b64}"}},
+        ]
+    else:
+        user_content = user_text
+
+    messages = [
+        {"role": "system", "content": system_prompt},
+        {"role": "user", "content": user_content},
+    ]
+
+    # Try with response_format json_object first for cleaner JSON on Groq
+    try:
+        resp = client.chat.completions.create(
+            model=model_id,
+            messages=messages,
+            temperature=temperature,
+            max_tokens=4096,
+            response_format={"type": "json_object"},
+        )
+    except Exception:
+        resp = client.chat.completions.create(
+            model=model_id,
+            messages=messages,
+            temperature=temperature,
+            max_tokens=4096,
+        )
+
+    content = (resp.choices[0].message.content or "").strip()
+    return extract_json_object(content)
 
 
 class MultiModelClient:
@@ -415,7 +481,6 @@ class MultiModelClient:
     def _execution_plan(
         self, need_vision: bool = False, task_hint: str = "general"
     ) -> list[tuple[str, str, str]]:
-        """Build ordered list of (provider, api_key, model_id) attempts."""
         plan: list[tuple[str, str, str]] = []
         seen: set[tuple[str, str]] = set()
 
@@ -424,7 +489,7 @@ class MultiModelClient:
                 seen.add((prov, mid))
                 plan.append((prov, self.provider_keys[prov], mid))
 
-        # 1. If user explicitly chose a specific "provider:model_id", put it FIRST!
+        # 1. Put user's explicit selected model FIRST
         if self.preferred_model and not self.preferred_model.lower().startswith("auto"):
             if ":" in self.preferred_model:
                 sel_prov, sel_mid = self.preferred_model.split(":", 1)
@@ -436,7 +501,7 @@ class MultiModelClient:
                     else:
                         _add(sel_prov, sel_mid)
 
-        # 2. Smart auto-routing by task need across all connected providers
+        # 2. Smart auto-routing across all connected providers
         if need_vision:
             prov_order = [p for p in ("gemini", "groq", "openrouter") if p in self.provider_keys]
         elif task_hint in ("diagram", "explanation", "analogy"):
@@ -461,39 +526,35 @@ class MultiModelClient:
         temperature: float = 0.25,
         task_hint: str = "general",
     ) -> tuple[dict[str, Any], str]:
-        """Try ordered (provider, model) candidates until valid JSON is returned."""
         need_vision = bool(image_b64)
         plan = self._execution_plan(need_vision=need_vision, task_hint=task_hint)
         if not plan:
             raise RuntimeError("No API keys configured in Secrets.")
 
         errors: list[str] = []
-        if image_b64:
-            user_content: Any = [
-                {"type": "text", "text": user_text},
-                {
-                    "type": "image_url",
-                    "image_url": {"url": f"data:{image_mime};base64,{image_b64}"},
-                },
-            ]
-        else:
-            user_content = user_text
-
-        clients_cache: dict[str, OpenAI] = {}
         for prov, pkey, model_id in plan:
             try:
-                client = clients_cache.setdefault(prov, _make_openai_client(prov, pkey))
-                resp = client.chat.completions.create(
-                    model=model_id,
-                    messages=[
-                        {"role": "system", "content": system_prompt},
-                        {"role": "user", "content": user_content},
-                    ],
-                    temperature=temperature,
-                    max_tokens=2048,
-                )
-                content = (resp.choices[0].message.content or "").strip()
-                parsed = extract_json_object(content)
+                if prov == "gemini":
+                    parsed = _call_gemini_native(
+                        api_key=pkey,
+                        model_id=model_id,
+                        system_prompt=system_prompt,
+                        user_text=user_text,
+                        image_b64=image_b64,
+                        image_mime=image_mime,
+                        temperature=temperature,
+                    )
+                else:
+                    parsed = _call_openai_compat(
+                        provider=prov,
+                        api_key=pkey,
+                        model_id=model_id,
+                        system_prompt=system_prompt,
+                        user_text=user_text,
+                        image_b64=image_b64,
+                        image_mime=image_mime,
+                        temperature=temperature,
+                    )
                 return parsed, f"{prov}:{model_id}"
             except Exception as exc:
                 errors.append(f"{prov}/{model_id}: {str(exc)[:150]}")

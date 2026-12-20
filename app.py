@@ -30,7 +30,7 @@ if not hasattr(_schemas, "RagCitation"):
     _schemas = importlib.reload(_schemas)
 if not hasattr(_ingest.IngestedInput, "full_text"):
     _ingest = importlib.reload(_ingest)
-if not hasattr(_llm_client, "list_all_selectable_models") or "task_hint" not in inspect.signature(_llm_client.MultiModelClient.call_json).parameters:
+if not hasattr(_llm_client, "_call_gemini_native") or "task_hint" not in inspect.signature(_llm_client.MultiModelClient.call_json).parameters:
     _llm_client = importlib.reload(_llm_client)
 if not hasattr(_rag, "SessionRAGIndex"):
     _rag = importlib.reload(_rag)
