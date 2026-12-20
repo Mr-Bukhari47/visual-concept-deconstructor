@@ -21,6 +21,7 @@ from src.schemas import (
     ExplanationSection,
     ExtractionResult,
     FlashcardItem,
+    FollowupReply,
     QuizOption,
     QuizQuestion,
     QuizResult,
@@ -419,6 +420,17 @@ def run_full_pipeline(
         progress_cb("Finishing your study pack…", 95)
 
     elapsed = round(time.time() - start, 1)
+    top_terms = [c.label for c in extraction.concepts[:2]]
+    tutor_q = (
+        f"Would you like to dive deeper into **{top_terms[0]}** or see a worked example / edge case?"
+        if top_terms
+        else f"What part of **{extraction.topic}** would you like to explore next?"
+    )
+    followups = [
+        f"Give me a real example of {top_terms[0]}" if top_terms else "Show a concrete example",
+        f"What are common mistakes in {extraction.topic}?",
+        "Test me with a harder question",
+    ]
     return StudyPack(
         request_id=req_id,
         user_prompt=user_label or (ingested.filename if ingested.filename else ingested.text[:140]),
@@ -428,10 +440,125 @@ def run_full_pipeline(
         analogy=analogy,
         quiz=quiz,
         flashcards=build_flashcards(extraction),
+        tutor_question=tutor_q,
+        suggested_followups=followups,
         rag_citations=rag_citations,
         models_used=unique_models,
         elapsed_seconds=elapsed,
         is_demo=False,
+    )
+
+
+def answer_followup(
+    client: MultiModelClient,
+    question: str,
+    topic_context: str,
+    history_summary: str,
+    language: str = AUTO_OPTION,
+    level: str = AUTO_OPTION,
+    rag_index: Optional[SessionRAGIndex] = None,
+    ingested: Optional[IngestedInput] = None,
+) -> FollowupReply:
+    """Answer a follow-up question contextually like ChatGPT/Claude without regenerating the whole Study Pack."""
+    start = time.time()
+    reply_id = uuid.uuid4().hex[:10]
+    rag_citations: list[RagCitation] = []
+    rag_context = ""
+
+    if rag_index is not None:
+        if ingested is not None and ingested.kind == "pdf" and (ingested.full_text or ingested.text):
+            rag_index.add_document(
+                ingested.full_text or ingested.text,
+                source_name=ingested.filename or "Uploaded PDF",
+            )
+        if rag_index.chunks:
+            hits = rag_index.retrieve(question, top_k=4)
+            if hits:
+                parts = []
+                for idx, h in enumerate(hits, start=1):
+                    c = h.chunk
+                    parts.append(f"[Source {idx}: {c.source_name} · {c.page_label}]\n{c.text}")
+                    rag_citations.append(
+                        RagCitation(
+                            source_name=c.source_name,
+                            page_label=c.page_label,
+                            snippet=c.text[:220] + ("…" if len(c.text) > 220 else ""),
+                            score=h.score,
+                        )
+                    )
+                rag_context = "\n\n".join(parts)
+
+    lang_hint = "the same language as the user's question" if language == AUTO_OPTION else language
+    level_hint = "the appropriate depth from context" if level == AUTO_OPTION else f"{level} level"
+
+    system_prompt = (
+        f"You are an intelligent, conversational AI study tutor (like ChatGPT/Claude) responding in {lang_hint} at {level_hint}. "
+        "This is a FOLLOW-UP turn in an existing study conversation. "
+        "Rules:\n"
+        "1. Answer ONLY what the student is asking right now — do NOT repeat the initial overview or dump unnecessary sections.\n"
+        "2. Use crisp Markdown (code blocks, tables, bullet points, or math) tailored to the question.\n"
+        "3. Set `mermaid_code` ONLY if the student explicitly asks for a diagram/flowchart/visual OR a small diagram directly clarifies this specific follow-up; otherwise set `mermaid_code` to \"\".\n"
+        "4. Set `quick_quiz` ONLY if the student asks to be quizzed/tested; otherwise set `quick_quiz` to null.\n"
+        "5. End with ONE natural `tutor_question` that nudges the student's thinking forward, plus 2-3 short `suggested_followups`.\n"
+        + SAFETY_INSTRUCTION
+    )
+
+    prompt_body = (
+        f"Current Topic Context:\n{topic_context}\n\n"
+        f"Recent Conversation:\n{history_summary}\n\n"
+        + (f"Retrieved Knowledge Base Passages:\n{rag_context}\n\n" if rag_context else "")
+        + "Student Follow-Up Question:\n"
+        + _wrap_source(question)
+        + "\n\nReturn JSON:\n"
+        "{\n"
+        '  "answer_markdown": "Your clear, direct markdown answer",\n'
+        '  "mermaid_code": "",\n'
+        '  "quick_quiz": null,\n'
+        '  "tutor_question": "One engaging follow-up question for the student?",\n'
+        '  "suggested_followups": ["Short follow-up 1", "Short follow-up 2"]\n'
+        "}"
+    )
+
+    image_b64 = ingested.image_b64 if ingested else None
+    image_mime = ingested.image_mime if ingested else "image/jpeg"
+
+    data, model_used = client.call_json(
+        system_prompt=system_prompt,
+        user_text=prompt_body,
+        image_b64=image_b64,
+        image_mime=image_mime,
+        temperature=0.35,
+        task_hint="explanation",
+    )
+
+    raw_mermaid = sanitize_mermaid(str(data.get("mermaid_code") or ""))
+    valid_mermaid = ""
+    if raw_mermaid:
+        ok, _ = validate_mermaid(raw_mermaid)
+        if ok:
+            valid_mermaid = raw_mermaid
+
+    quick_quiz = None
+    if isinstance(data.get("quick_quiz"), dict):
+        try:
+            q_obj = QuizQuestion.model_validate(data["quick_quiz"])
+            if len(q_obj.options) >= 2:
+                quick_quiz = q_obj
+        except Exception:
+            quick_quiz = None
+
+    followups = [str(s) for s in (data.get("suggested_followups") or []) if str(s).strip()][:3]
+    return FollowupReply(
+        reply_id=reply_id,
+        user_prompt=question,
+        answer_markdown=str(data.get("answer_markdown") or "Here is the follow-up explanation."),
+        mermaid_code=valid_mermaid,
+        quick_quiz=quick_quiz,
+        tutor_question=str(data.get("tutor_question") or ""),
+        suggested_followups=followups,
+        rag_citations=rag_citations,
+        model_used=model_used,
+        elapsed_seconds=round(time.time() - start, 1),
     )
 
 
@@ -666,6 +793,12 @@ def build_demo_study_pack(topic_hint: str = "Biology: Photosynthesis") -> StudyP
         analogy=analogy,
         quiz=quiz,
         flashcards=build_flashcards(extraction),
+        tutor_question="Want to see how cellular respiration reverses this exact equation, or test yourself on a harder Calvin cycle scenario?",
+        suggested_followups=[
+            "Compare photosynthesis vs cellular respiration",
+            "Why does a plant wilt without water?",
+            "Quiz me on a harder scenario",
+        ],
         models_used=["Demo Preview"],
         elapsed_seconds=0.4,
         is_demo=True,

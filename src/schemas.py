@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Literal
+from typing import Literal, Optional
 from pydantic import BaseModel, Field
 
 
@@ -104,6 +104,19 @@ class RagCitation(BaseModel):
     score: float = 0.0
 
 
+class FollowupReply(BaseModel):
+    reply_id: str
+    user_prompt: str
+    answer_markdown: str = Field(..., description="Direct, tailored tutor answer in Markdown")
+    mermaid_code: str = Field(default="", description="Optional Mermaid diagram ONLY if helpful/requested")
+    quick_quiz: Optional[QuizQuestion] = Field(default=None, description="Optional 1-question check ONLY if requested")
+    tutor_question: str = Field(default="", description="A smart follow-up question the AI asks the student")
+    suggested_followups: list[str] = Field(default_factory=list, description="2-3 short clickable follow-up prompts")
+    rag_citations: list[RagCitation] = Field(default_factory=list)
+    model_used: str = ""
+    elapsed_seconds: float = 0.0
+
+
 class StudyPack(BaseModel):
     request_id: str
     user_prompt: str = ""
@@ -113,6 +126,8 @@ class StudyPack(BaseModel):
     analogy: AnalogyResult
     quiz: QuizResult
     flashcards: list[FlashcardItem] = Field(default_factory=list)
+    tutor_question: str = ""
+    suggested_followups: list[str] = Field(default_factory=list)
     rag_citations: list[RagCitation] = Field(default_factory=list)
     models_used: list[str] = Field(default_factory=list)
     elapsed_seconds: float = 0.0

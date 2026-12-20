@@ -1,4 +1,4 @@
-"""Visual Concept Deconstructor — ChatGPT-style AI Study App with Multi-Model Auto-Switch & Hybrid RAG."""
+"""Visual Concept Deconstructor — ChatGPT/Claude-style Multi-Turn AI Study App with Hybrid RAG."""
 
 from __future__ import annotations
 
@@ -25,8 +25,8 @@ from src import rag as _rag
 from src import schemas as _schemas
 from src import ui as _ui
 
-# Reload any cached module on Streamlit Cloud if its signature/attributes are stale
-if not hasattr(_schemas, "RagCitation"):
+# Reload any cached module on Streamlit Cloud if signatures/attributes changed
+if not hasattr(_schemas, "FollowupReply"):
     _schemas = importlib.reload(_schemas)
 if not hasattr(_ingest.IngestedInput, "full_text"):
     _ingest = importlib.reload(_ingest)
@@ -34,7 +34,7 @@ if not hasattr(_llm_client, "_call_gemini_native") or "task_hint" not in inspect
     _llm_client = importlib.reload(_llm_client)
 if not hasattr(_rag, "SessionRAGIndex"):
     _rag = importlib.reload(_rag)
-if "rag_index" not in inspect.signature(_pipeline.run_full_pipeline).parameters:
+if not hasattr(_pipeline, "answer_followup") or "rag_index" not in inspect.signature(_pipeline.run_full_pipeline).parameters:
     _pipeline = importlib.reload(_pipeline)
 if not hasattr(_ui, "THEMES"):
     _ui = importlib.reload(_ui)
@@ -42,7 +42,6 @@ if not hasattr(_ui, "THEMES"):
 MultiModelClient = _llm_client.MultiModelClient
 get_all_provider_keys = _llm_client.get_all_provider_keys
 list_all_selectable_models = _llm_client.list_all_selectable_models
-discover_free_models = _llm_client.discover_free_models
 
 process_image_bytes = _ingest.process_image_bytes
 process_pdf_bytes = _ingest.process_pdf_bytes
@@ -52,6 +51,7 @@ render_mermaid_html = _mermaid_utils.render_mermaid_html
 sanitize_mermaid = _mermaid_utils.sanitize_mermaid
 validate_mermaid = _mermaid_utils.validate_mermaid
 
+answer_followup = _pipeline.answer_followup
 build_demo_study_pack = _pipeline.build_demo_study_pack
 export_study_sheet_md = _pipeline.export_study_sheet_md
 regenerate_component = _pipeline.regenerate_component
@@ -68,7 +68,7 @@ render_chips = _ui.render_chips
 render_hero = _ui.render_hero
 render_kpi_row = _ui.render_kpi_row
 
-from src.schemas import ConceptItem, StudyPack
+from src.schemas import ConceptItem, FollowupReply, StudyPack
 
 st.set_page_config(
     page_title="Visual Concept Deconstructor",
@@ -79,7 +79,7 @@ st.set_page_config(
 
 # --- Session State Initialization ---
 if "chats" not in st.session_state:
-    st.session_state.chats = {}  # chat_id -> {"title": str, "packs": list[StudyPack]}
+    st.session_state.chats = {}  # chat_id -> {"title": str, "subject": str, "messages": list[StudyPack | FollowupReply]}
 if "current_chat_id" not in st.session_state:
     st.session_state.current_chat_id = None
 if "rag_index" not in st.session_state:
@@ -89,8 +89,7 @@ defaults = {
     "analyzed_count": 0,
     "quiz_answers": {},
     "feedback_log": [],
-    "active_view": "chat",           # "chat" | "themes"
-    "pack_section": "Explanation",    # "Explanation" | "Diagram" | "Analogy" | "Quiz" | "Flashcards"
+    "active_view": "chat",
     "preferred_model": "auto",
     "language": AUTO_OPTION,
     "level": AUTO_OPTION,
@@ -100,6 +99,7 @@ defaults = {
     "color_mode": "dark",
     "composer_draft": "",
     "show_sidebar_attach": False,
+    "pending_followup": "",
 }
 for k, v in defaults.items():
     if k not in st.session_state:
@@ -108,7 +108,6 @@ for k, v in defaults.items():
 inject_custom_css(theme_id=st.session_state.theme_id, mode=st.session_state.color_mode)
 tokens = get_theme_tokens(st.session_state.theme_id, st.session_state.color_mode)
 
-# Read ONLY integrated server-side API keys (NO user API-key input bar!)
 provider_keys = get_all_provider_keys()
 model_options = list_all_selectable_models(provider_keys)
 model_values = [v for v, _ in model_options]
@@ -119,45 +118,69 @@ if st.session_state.preferred_model not in model_values:
 rag_index: SessionRAGIndex = st.session_state.rag_index
 
 
-def _save_pack_to_chat(pack: StudyPack) -> None:
-    cid = st.session_state.current_chat_id
-    if not cid or cid not in st.session_state.chats:
-        cid = uuid.uuid4().hex[:8]
-        st.session_state.chats[cid] = {
-            "title": pack.extraction.topic[:42],
-            "subject": pack.extraction.detected_subject,
-            "packs": [],
-        }
-        st.session_state.current_chat_id = cid
-    st.session_state.chats[cid]["packs"].append(pack)
-    st.session_state.analyzed_count += 1
-
-
-def _current_chat_packs() -> list[StudyPack]:
-    cid = st.session_state.current_chat_id
-    if cid and cid in st.session_state.chats:
-        return st.session_state.chats[cid]["packs"]
+def _get_chat_messages(cid: str | None = None) -> list:
+    target_id = cid or st.session_state.current_chat_id
+    if target_id and target_id in st.session_state.chats:
+        chat = st.session_state.chats[target_id]
+        if "messages" not in chat and "packs" in chat:
+            chat["messages"] = chat.pop("packs")
+        return chat["messages"]
     return []
 
 
-def _render_feedback_bar(section: str, pack_id: str) -> None:
+def _append_message(msg: StudyPack | FollowupReply) -> None:
+    cid = st.session_state.current_chat_id
+    if not cid or cid not in st.session_state.chats:
+        cid = uuid.uuid4().hex[:8]
+        title = msg.extraction.topic[:42] if isinstance(msg, StudyPack) else msg.user_prompt[:42]
+        subj = msg.extraction.detected_subject if isinstance(msg, StudyPack) else "Study"
+        st.session_state.chats[cid] = {
+            "title": title,
+            "subject": subj,
+            "messages": [],
+        }
+        st.session_state.current_chat_id = cid
+    st.session_state.chats[cid]["messages"].append(msg)
+    st.session_state.analyzed_count += 1
+
+
+def _build_conversation_context(messages: list) -> tuple[str, str]:
+    """Summarize the anchor topic and recent turns for contextual follow-ups."""
+    topic_ctx = ""
+    turns: list[str] = []
+    for m in messages:
+        if isinstance(m, StudyPack):
+            ext = m.extraction
+            concepts_str = ", ".join(c.label for c in ext.concepts[:8])
+            topic_ctx = (
+                f"Topic: {ext.topic} ({ext.detected_subject}, {ext.detected_level})\n"
+                f"Key concepts: {concepts_str}\n"
+                f"Summary: {m.explanation.headline}"
+            )
+            turns.append(f"User: {m.user_prompt or ext.topic}\nAssistant: {m.explanation.headline}")
+        elif isinstance(m, FollowupReply):
+            turns.append(f"User: {m.user_prompt}\nAssistant: {m.answer_markdown[:400]}")
+    return topic_ctx, "\n\n".join(turns[-4:])
+
+
+def _render_feedback_bar(section: str, item_id: str) -> None:
     c1, c2, _ = st.columns([1, 1.15, 2.85])
-    if c1.button("👍 Helpful", key=f"up_{pack_id}_{section}", use_container_width=True):
-        st.session_state.feedback_log.append({"request_id": pack_id, "section": section, "vote": "up"})
+    if c1.button("👍 Helpful", key=f"up_{item_id}_{section}", use_container_width=True):
+        st.session_state.feedback_log.append({"request_id": item_id, "section": section, "vote": "up"})
         st.toast("Thanks! Marked helpful.")
-    if c2.button("👎 Needs work", key=f"dn_{pack_id}_{section}", use_container_width=True):
-        st.session_state.feedback_log.append({"request_id": pack_id, "section": section, "vote": "down"})
+    if c2.button("👎 Needs work", key=f"dn_{item_id}_{section}", use_container_width=True):
+        st.session_state.feedback_log.append({"request_id": item_id, "section": section, "vote": "down"})
         st.toast("Feedback recorded!")
 
 
-def _trigger_regen(pack_idx: int, component: str, simplify: bool = False) -> None:
-    packs = _current_chat_packs()
-    if pack_idx >= len(packs):
+def _trigger_regen(msg_idx: int, component: str, simplify: bool = False) -> None:
+    msgs = _get_chat_messages()
+    if msg_idx >= len(msgs) or not isinstance(msgs[msg_idx], StudyPack):
         return
     if not provider_keys:
         st.warning("No integrated API keys found in Streamlit Secrets.")
         return
-    current = packs[pack_idx]
+    current: StudyPack = msgs[msg_idx]
     with st.spinner(f"Regenerating {component}…"):
         try:
             client = MultiModelClient(
@@ -173,7 +196,7 @@ def _trigger_regen(pack_idx: int, component: str, simplify: bool = False) -> Non
                 analogy_style=st.session_state.analogy_style,
                 simplify=simplify,
             )
-            packs[pack_idx] = updated
+            msgs[msg_idx] = updated
             if component == "quiz":
                 for q_i in range(3):
                     st.session_state.quiz_answers.pop(f"{current.request_id}_{q_i}", None)
@@ -182,8 +205,37 @@ def _trigger_regen(pack_idx: int, component: str, simplify: bool = False) -> Non
             st.error(f"Regeneration failed: {exc}")
 
 
+def _run_followup_turn(question_text: str, ingested=None) -> None:
+    msgs = _get_chat_messages()
+    topic_ctx, history_sum = _build_conversation_context(msgs)
+    if not provider_keys:
+        st.warning("No integrated API keys found in Streamlit Secrets.")
+        return
+    with st.spinner("Thinking through your follow-up…"):
+        try:
+            client = MultiModelClient(
+                preferred_model=st.session_state.preferred_model,
+                extra_keys=provider_keys,
+            )
+            reply = answer_followup(
+                client=client,
+                question=question_text,
+                topic_context=topic_ctx,
+                history_summary=history_sum,
+                language=st.session_state.language,
+                level=st.session_state.level,
+                rag_index=rag_index,
+                ingested=ingested,
+            )
+            st.session_state.composer_draft = ""
+            _append_message(reply)
+            st.rerun()
+        except Exception as exc:
+            st.error(f"Couldn't answer follow-up: {exc}")
+
+
 # =====================================================================
-# CHATGPT-STYLE SIDEBAR (New Chat, + Quick Upload to RAG, Chat History, Models, Themes)
+# CHATGPT-STYLE SIDEBAR
 # =====================================================================
 with st.sidebar:
     logo_svg = build_logo_svg(tokens["accent"], tokens["accent_bright"], size=34)
@@ -205,10 +257,9 @@ with st.sidebar:
         st.session_state.current_chat_id = None
         st.session_state.active_view = "chat"
         st.rerun()
-    if sb2.button("＋ RAG", use_container_width=True, key="sb_toggle_rag", help="Add PDF or notes to Knowledge Base"):
+    if sb2.button("＋ RAG", use_container_width=True, key="sb_toggle_rag", help="Add PDF to Knowledge Base"):
         st.session_state.show_sidebar_attach = not st.session_state.show_sidebar_attach
 
-    # Sidebar '+' Knowledge Base Uploader
     if st.session_state.show_sidebar_attach:
         with st.container(border=True):
             st.caption("Index a PDF (up to 200 MB) into RAG Knowledge Base")
@@ -222,14 +273,12 @@ with st.sidebar:
                 res = process_pdf_bytes(rag_pdf.getvalue(), filename=rag_pdf.name)
                 if res.error:
                     st.error(res.error)
+                elif rag_pdf.name not in rag_index.sources:
+                    count = rag_index.add_document(res.full_text or res.text, source_name=rag_pdf.name)
+                    st.success(f"Indexed {count} chunks from {rag_pdf.name}!")
                 else:
-                    if rag_pdf.name not in rag_index.sources:
-                        count = rag_index.add_document(res.full_text or res.text, source_name=rag_pdf.name)
-                        st.success(f"Indexed {count} chunks from {rag_pdf.name}!")
-                    else:
-                        st.info(f"{rag_pdf.name} is already indexed.")
+                    st.info(f"{rag_pdf.name} is already indexed.")
 
-    # Chat History List (newest first)
     st.markdown("---")
     st.caption("RECENT CHATS")
     if not st.session_state.chats:
@@ -249,7 +298,6 @@ with st.sidebar:
                 st.session_state.active_view = "chat"
                 st.rerun()
 
-    # RAG Knowledge Base Status
     st.markdown("---")
     st.caption(f"KNOWLEDGE BASE (RAG) · {len(rag_index.chunks)} chunks")
     if rag_index.sources:
@@ -261,7 +309,6 @@ with st.sidebar:
     else:
         st.caption("Upload any PDF or passage to enable cited RAG answers.")
 
-    # Model Selector + Integrated Providers Status (NO API Key Input Bar!)
     st.markdown("---")
     st.caption("AI MODEL")
     cur_idx = (
@@ -284,7 +331,6 @@ with st.sidebar:
     else:
         st.caption("No server keys detected in Secrets (Demo mode active).")
 
-    # Theme & Mode Controls
     st.markdown("---")
     th1, th2 = st.columns(2)
     if th1.button(
@@ -381,13 +427,18 @@ if st.session_state.active_view == "themes":
 
 
 # =====================================================================
-# VIEW B: CHATGPT-STYLE STUDY WORKSPACE
+# VIEW B: MULTI-TURN CHATGPT / CLAUDE STUDY WORKSPACE
 # =====================================================================
 else:
-    chat_packs = _current_chat_packs()
+    chat_messages = _get_chat_messages()
 
-    # Empty State: Welcome Hero + Quick Sample Cards
-    if not chat_packs:
+    # Handle clicked follow-up pill from previous render
+    if st.session_state.pending_followup:
+        pending_q = st.session_state.pending_followup
+        st.session_state.pending_followup = ""
+        _run_followup_turn(pending_q)
+
+    if not chat_messages:
         render_hero()
         q1, q2, q3, q4 = st.columns([1.15, 1.15, 1.15, 1.05])
         for col, (s_title, s_text) in zip((q1, q2, q3), SAMPLE_PASSAGES.items()):
@@ -398,298 +449,300 @@ else:
         if q4.button("✦ Instant Demo", type="primary", use_container_width=True, key="welcome_demo"):
             demo = build_demo_study_pack()
             demo.user_prompt = "Explain Photosynthesis with a diagram, analogy & quiz"
-            _save_pack_to_chat(demo)
-            st.session_state.pack_section = "Explanation"
+            _append_message(demo)
             st.rerun()
 
-    # Active Chat Feed: Render Deconstructed Study Packs
     else:
-        latest_idx = len(chat_packs) - 1
-        pack = chat_packs[latest_idx]
-        ext = pack.extraction
+        # Render EVERY turn in chronological order so nothing disappears!
+        for msg_idx, item in enumerate(chat_messages):
+            is_last_turn = msg_idx == len(chat_messages) - 1
 
-        if pack.user_prompt:
-            st.markdown(
-                f"""
-                <div class="sl-chat-user">
-                    <div class="sl-chat-user-meta">You</div>
-                    <div>{pack.user_prompt}</div>
-                </div>
-                """,
-                unsafe_allow_html=True,
-            )
-
-        st.markdown(f"### {ext.topic}")
-        chips = [
-            (ext.detected_subject, "accent"),
-            (ext.detected_level, ""),
-            (ext.detected_language, ""),
-            (f"Intent: {ext.user_intent.title()}", "accent"),
-        ]
-        if pack.rag_citations:
-            chips.append((f"RAG Grounded ({len(pack.rag_citations)} sources)", "accent"))
-        if pack.is_demo:
-            chips.append(("Demo Preview", "warn"))
-        render_chips(chips)
-
-        # KPI Row
-        total_q = len(pack.quiz.questions)
-        answered_q = sum(
-            1 for idx in range(total_q) if f"{pack.request_id}_{idx}" in st.session_state.quiz_answers
-        )
-        correct_q = sum(
-            1
-            for idx, q in enumerate(pack.quiz.questions)
-            for o in q.options
-            if o.label == st.session_state.quiz_answers.get(f"{pack.request_id}_{idx}") and o.is_correct
-        )
-        score_str = f"{correct_q}/{total_q}" if answered_q else "—"
-        render_kpi_row(
-            analyzed_count=st.session_state.analyzed_count,
-            concepts_count=len(ext.concepts),
-            quiz_score=score_str,
-            elapsed=f"{pack.elapsed_seconds:.1f}s",
-        )
-
-        # RAG Citations Drawer (when grounded in uploaded PDF/notes)
-        if pack.rag_citations:
-            with st.expander(f"📚 RAG Grounded Sources ({len(pack.rag_citations)} retrieved passages)"):
-                for idx, cit in enumerate(pack.rag_citations, start=1):
-                    st.markdown(f"**[{idx}] {cit.source_name}** · `{cit.page_label}` *(score: {cit.score})*")
-                    st.caption(cit.snippet)
-
-        # Real Clickable Output Section Switcher
-        sections = ["Explanation", "Diagram", "Analogy", "Quiz", "Flashcards"]
-        sec_icons = {
-            "Explanation": "📖 Explanation",
-            "Diagram": "🗺️ Diagram",
-            "Analogy": "💡 Analogy",
-            "Quiz": "🎯 Quiz",
-            "Flashcards": "🗂️ Cards",
-        }
-        sec_cols = st.columns(5)
-        for col, sec in zip(sec_cols, sections):
-            if col.button(
-                sec_icons[sec],
-                type="primary" if st.session_state.pack_section == sec else "secondary",
-                use_container_width=True,
-                key=f"sec_{pack.request_id}_{sec}",
-            ):
-                st.session_state.pack_section = sec
-                st.rerun()
-
-        st.write("")
-
-        # HITL Checkpoint
-        with st.expander("✏️ Review & Edit Extracted Text / Concepts (HITL Check)"):
-            edited_text = st.text_area(
-                "Extracted / cleaned source text",
-                value=ext.cleaned_text,
-                height=105,
-                key=f"hitl_txt_{pack.request_id}",
-            )
-            concept_lines = "\n".join(f"{c.label}: {c.definition}" for c in ext.concepts)
-            edited_concepts = st.text_area(
-                "Key concepts (one per line — Label: Definition)",
-                value=concept_lines,
-                height=115,
-                key=f"hitl_con_{pack.request_id}",
-            )
-            if st.button("Re-run all outputs from edited concepts", key=f"hitl_btn_{pack.request_id}"):
-                if not provider_keys:
-                    st.warning("No integrated API keys found in Streamlit Secrets.")
-                else:
-                    new_concepts: list[ConceptItem] = []
-                    for idx, line in enumerate(edited_concepts.splitlines(), start=1):
-                        if ":" in line:
-                            lbl, dfn = line.split(":", 1)
-                            new_concepts.append(ConceptItem(id=f"c_{idx}", label=lbl.strip(), definition=dfn.strip()))
-                        elif line.strip():
-                            new_concepts.append(ConceptItem(id=f"c_{idx}", label=line.strip(), definition="User-edited concept"))
-                    updated_ext = ext.model_copy(
-                        update={"cleaned_text": edited_text, "concepts": new_concepts or ext.concepts}
-                    )
-                    with st.spinner("Regenerating all sections from your edits…"):
-                        try:
-                            client = MultiModelClient(
-                                preferred_model=st.session_state.preferred_model,
-                                extra_keys=provider_keys,
-                            )
-                            re_pack = run_full_pipeline(
-                                client=client,
-                                ingested=validate_text_input(edited_text or ext.cleaned_text),
-                                language=st.session_state.language,
-                                level=st.session_state.level,
-                                subject=st.session_state.subject,
-                                analogy_style=st.session_state.analogy_style,
-                                existing_extraction=updated_ext,
-                                rag_index=rag_index,
-                                user_label=pack.user_prompt,
-                            )
-                            chat_packs[latest_idx] = re_pack
-                            st.rerun()
-                        except Exception as exc:
-                            st.error(f"Couldn't re-run: {exc}")
-
-        active_sec = st.session_state.pack_section
-        if active_sec == "Explanation":
-            st.markdown(
-                f'<div class="sl-card accent"><div class="sl-card-kicker">Direct Answer</div>'
-                f'<p class="sl-card-body">{pack.explanation.headline}</p></div>',
-                unsafe_allow_html=True,
-            )
-            for sec in pack.explanation.sections:
-                with st.container(border=True):
-                    st.markdown(f"**{sec.heading}**")
-                    st.markdown(sec.content)
-            if pack.explanation.key_takeaways:
-                items_html = "".join(
-                    f"<div style='margin:5px 0;font-size:0.92rem;line-height:1.5;'>• {t}</div>"
-                    for t in pack.explanation.key_takeaways
-                )
+            # --- USER BUBBLE ---
+            if item.user_prompt:
                 st.markdown(
-                    f'<div class="sl-card"><div class="sl-card-kicker">Key Takeaways</div>{items_html}</div>',
+                    f"""
+                    <div class="sl-chat-user">
+                        <div class="sl-chat-user-meta">You</div>
+                        <div>{item.user_prompt}</div>
+                    </div>
+                    """,
                     unsafe_allow_html=True,
                 )
-            a1, a2, _ = st.columns([1.15, 1.15, 2.7])
-            if a1.button("↻ Regenerate", key=f"regen_exp_{pack.request_id}", use_container_width=True):
-                _trigger_regen(latest_idx, "explanation", simplify=False)
-            if a2.button("✨ Simplify", key=f"simp_exp_{pack.request_id}", use_container_width=True):
-                _trigger_regen(latest_idx, "explanation", simplify=True)
-            _render_feedback_bar("explanation", pack.request_id)
 
-        elif active_sec == "Diagram":
-            st.caption(f"Diagram type: **{pack.diagram.diagram_type}** · {pack.diagram.caption}")
-            if pack.diagram.used_fallback:
-                st.info("Showing the verified auto-structured fallback concept map so you always get a clean diagram.")
-            show_editor = st.toggle("Edit Mermaid Code Live", value=False, key=f"edit_toggle_{pack.request_id}")
-            current_code = pack.diagram.mermaid_code
-            if show_editor:
-                edited_code = st.text_area(
-                    "Mermaid code", value=current_code, height=175, key=f"m_editor_{pack.request_id}"
-                )
-                ok, err = validate_mermaid(edited_code)
-                if ok:
-                    current_code = sanitize_mermaid(edited_code)
-                else:
-                    st.warning(f"Syntax issue: {err} (showing last valid diagram below)")
-            components.html(
-                render_mermaid_html(
-                    current_code,
-                    height=440,
-                    dark_mode=(st.session_state.color_mode == "dark"),
-                    accent=tokens["accent_bright"],
-                    bg=tokens["mermaid_bg"],
-                    node_bg=tokens["mermaid_node"],
-                    text_color=tokens["text"],
-                ),
-                height=450,
-                scrolling=False,
-            )
-            with st.expander("View / Copy Mermaid Code"):
-                st.code(current_code, language="mermaid")
-            d1, _ = st.columns([1.4, 3.6])
-            if d1.button("↻ Regenerate Diagram", key=f"regen_dia_{pack.request_id}", use_container_width=True):
-                _trigger_regen(latest_idx, "diagram")
-            _render_feedback_bar("diagram", pack.request_id)
+            # --- FULL STUDY PACK TURN ---
+            if isinstance(item, StudyPack):
+                pack = item
+                ext = pack.extraction
+                st.markdown(f"### {ext.topic}")
+                chips = [
+                    (ext.detected_subject, "accent"),
+                    (ext.detected_level, ""),
+                    (ext.detected_language, ""),
+                    (f"Intent: {ext.user_intent.title()}", "accent"),
+                ]
+                if pack.rag_citations:
+                    chips.append((f"RAG Grounded ({len(pack.rag_citations)})", "accent"))
+                if pack.is_demo:
+                    chips.append(("Demo Preview", "warn"))
+                render_chips(chips)
 
-        elif active_sec == "Analogy":
-            ana = pack.analogy
-            st.markdown(
-                f'<div class="sl-card accent"><div class="sl-card-kicker">Real-World Analogy · {ana.style_used}</div>'
-                f'<div class="sl-card-title">{ana.title}</div>'
-                f'<p class="sl-card-body">{ana.analogy_text}</p></div>',
-                unsafe_allow_html=True,
-            )
-            if ana.mappings:
-                st.markdown("#### Element Mapping")
-                st.table([{"Real-World Element": m.real_world, "Concept": m.concept} for m in ana.mappings])
-            st.markdown(
-                f'<div class="sl-card warn"><div class="sl-card-kicker">Where this analogy breaks down</div>'
-                f'<p class="sl-card-body">{ana.breaks_down}</p></div>',
-                unsafe_allow_html=True,
-            )
-            a1, a2, _ = st.columns([1.15, 1.15, 2.7])
-            if a1.button("↻ New Analogy", key=f"regen_ana_{pack.request_id}", use_container_width=True):
-                _trigger_regen(latest_idx, "analogy", simplify=False)
-            if a2.button("✨ Simplify", key=f"simp_ana_{pack.request_id}", use_container_width=True):
-                _trigger_regen(latest_idx, "analogy", simplify=True)
-            _render_feedback_bar("analogy", pack.request_id)
+                if pack.rag_citations:
+                    with st.expander(f"📚 RAG Grounded Sources ({len(pack.rag_citations)} passages)"):
+                        for c_i, cit in enumerate(pack.rag_citations, start=1):
+                            st.markdown(f"**[{c_i}] {cit.source_name}** · `{cit.page_label}` *(score: {cit.score})*")
+                            st.caption(cit.snippet)
 
-        elif active_sec == "Quiz":
-            st.caption("Three targeted questions designed to catch common misconceptions — not rote memorization.")
-            for idx, q in enumerate(pack.quiz.questions):
-                skill_label = q.skill.replace("_", " ").title()
-                with st.container(border=True):
-                    render_chips([(f"Q{idx + 1} · {skill_label}", "accent"), (f"Targets: {q.misconception_targeted}", "warn")])
-                    st.markdown(f"**{q.question}**")
-                    ans_key = f"{pack.request_id}_{idx}"
-                    option_labels = [f"{o.label}. {o.text}" for o in q.options]
-                    selected_idx = st.radio(
-                        f"Answer Q{idx + 1}",
-                        options=range(len(q.options)),
-                        format_func=lambda i, opts=option_labels: opts[i],
-                        index=None,
-                        key=f"radio_{ans_key}",
-                        label_visibility="collapsed",
-                    )
-                    if selected_idx is not None:
-                        chosen_opt = q.options[selected_idx]
-                        st.session_state.quiz_answers[ans_key] = chosen_opt.label
-                        if chosen_opt.is_correct:
-                            st.markdown(
-                                f'<div class="sl-feedback-ok"><strong>✅ Spot on!</strong> {chosen_opt.explanation}</div>',
-                                unsafe_allow_html=True,
-                            )
-                        else:
-                            correct_opt = next((o for o in q.options if o.is_correct), None)
-                            right_note = (
-                                f"<br/><strong>Correct answer ({correct_opt.label}):</strong> {correct_opt.text}"
-                                if correct_opt
-                                else ""
-                            )
-                            st.markdown(
-                                f'<div class="sl-feedback-err"><strong>⚠️ Misconception spotted:</strong> {chosen_opt.explanation}{right_note}</div>',
-                                unsafe_allow_html=True,
-                            )
-            q1, _ = st.columns([1.4, 3.6])
-            if q1.button("↻ New Quiz Questions", key=f"regen_quiz_{pack.request_id}", use_container_width=True):
-                _trigger_regen(latest_idx, "quiz")
-            _render_feedback_bar("quiz", pack.request_id)
+                sec_key = f"sec_state_{pack.request_id}"
+                if sec_key not in st.session_state:
+                    st.session_state[sec_key] = "Explanation"
 
-        elif active_sec == "Flashcards":
-            if ext.key_terms:
-                render_chips([(t, "accent") for t in ext.key_terms])
-            fc_cols = st.columns(2)
-            for i, fc in enumerate(pack.flashcards):
-                with fc_cols[i % 2]:
+                sections = ["Explanation", "Diagram", "Analogy", "Quiz", "Flashcards"]
+                sec_icons = {
+                    "Explanation": "📖 Explanation",
+                    "Diagram": "🗺️ Diagram",
+                    "Analogy": "💡 Analogy",
+                    "Quiz": "🎯 Quiz",
+                    "Flashcards": "🗂️ Cards",
+                }
+                sec_cols = st.columns(5)
+                for col, sec in zip(sec_cols, sections):
+                    if col.button(
+                        sec_icons[sec],
+                        type="primary" if st.session_state[sec_key] == sec else "secondary",
+                        use_container_width=True,
+                        key=f"sec_{pack.request_id}_{sec}",
+                    ):
+                        st.session_state[sec_key] = sec
+                        st.rerun()
+
+                active_sec = st.session_state[sec_key]
+
+                if active_sec == "Explanation":
                     st.markdown(
-                        f'<div class="sl-flashcard">'
-                        f'<div class="sl-fc-front">{fc.front}</div>'
-                        f'<div class="sl-fc-back">{fc.back}</div>'
-                        f'</div>',
+                        f'<div class="sl-card accent"><div class="sl-card-kicker">Direct Answer</div>'
+                        f'<p class="sl-card-body">{pack.explanation.headline}</p></div>',
                         unsafe_allow_html=True,
                     )
+                    for sec in pack.explanation.sections:
+                        with st.container(border=True):
+                            st.markdown(f"**{sec.heading}**")
+                            st.markdown(sec.content)
+                    if pack.explanation.key_takeaways:
+                        items_html = "".join(
+                            f"<div style='margin:5px 0;font-size:0.92rem;line-height:1.5;'>• {t}</div>"
+                            for t in pack.explanation.key_takeaways
+                        )
+                        st.markdown(
+                            f'<div class="sl-card"><div class="sl-card-kicker">Key Takeaways</div>{items_html}</div>',
+                            unsafe_allow_html=True,
+                        )
+                    a1, a2, _ = st.columns([1.15, 1.15, 2.7])
+                    if a1.button("↻ Regenerate", key=f"regen_exp_{pack.request_id}", use_container_width=True):
+                        _trigger_regen(msg_idx, "explanation", simplify=False)
+                    if a2.button("✨ Simplify", key=f"simp_exp_{pack.request_id}", use_container_width=True):
+                        _trigger_regen(msg_idx, "explanation", simplify=True)
 
-        st.write("")
-        ex1, ex2 = st.columns([1.5, 3])
-        md_sheet = export_study_sheet_md(pack)
-        ex1.download_button(
-            "⬇ Download Study Sheet (.md)",
-            data=md_sheet,
-            file_name=f"{ext.topic.lower().replace(' ', '_')[:40]}_study_sheet.md",
-            mime="text/markdown",
-            use_container_width=True,
-        )
-        models_str = ", ".join(pack.models_used[:4])
-        ex2.caption(
-            f"Request ID: `{pack.request_id}` · Time: `{pack.elapsed_seconds}s` · Models: `{models_str}`"
-        )
+                elif active_sec == "Diagram":
+                    st.caption(f"Diagram type: **{pack.diagram.diagram_type}** · {pack.diagram.caption}")
+                    show_editor = st.toggle("Edit Mermaid Code Live", value=False, key=f"edit_toggle_{pack.request_id}")
+                    current_code = pack.diagram.mermaid_code
+                    if show_editor:
+                        edited_code = st.text_area(
+                            "Mermaid code", value=current_code, height=165, key=f"m_editor_{pack.request_id}"
+                        )
+                        ok, err = validate_mermaid(edited_code)
+                        if ok:
+                            current_code = sanitize_mermaid(edited_code)
+                        else:
+                            st.warning(f"Syntax issue: {err}")
+                    components.html(
+                        render_mermaid_html(
+                            current_code,
+                            height=430,
+                            dark_mode=(st.session_state.color_mode == "dark"),
+                            accent=tokens["accent_bright"],
+                            bg=tokens["mermaid_bg"],
+                            node_bg=tokens["mermaid_node"],
+                            text_color=tokens["text"],
+                        ),
+                        height=440,
+                        scrolling=False,
+                    )
+                    d1, _ = st.columns([1.4, 3.6])
+                    if d1.button("↻ Regenerate Diagram", key=f"regen_dia_{pack.request_id}", use_container_width=True):
+                        _trigger_regen(msg_idx, "diagram")
+
+                elif active_sec == "Analogy":
+                    ana = pack.analogy
+                    st.markdown(
+                        f'<div class="sl-card accent"><div class="sl-card-kicker">Real-World Analogy · {ana.style_used}</div>'
+                        f'<div class="sl-card-title">{ana.title}</div>'
+                        f'<p class="sl-card-body">{ana.analogy_text}</p></div>',
+                        unsafe_allow_html=True,
+                    )
+                    if ana.mappings:
+                        st.table([{"Real-World Element": m.real_world, "Concept": m.concept} for m in ana.mappings])
+                    st.markdown(
+                        f'<div class="sl-card warn"><div class="sl-card-kicker">Where this analogy breaks down</div>'
+                        f'<p class="sl-card-body">{ana.breaks_down}</p></div>',
+                        unsafe_allow_html=True,
+                    )
+                    a1, a2, _ = st.columns([1.15, 1.15, 2.7])
+                    if a1.button("↻ New Analogy", key=f"regen_ana_{pack.request_id}", use_container_width=True):
+                        _trigger_regen(msg_idx, "analogy", simplify=False)
+                    if a2.button("✨ Simplify", key=f"simp_ana_{pack.request_id}", use_container_width=True):
+                        _trigger_regen(msg_idx, "analogy", simplify=True)
+
+                elif active_sec == "Quiz":
+                    for q_idx, q in enumerate(pack.quiz.questions):
+                        skill_label = q.skill.replace("_", " ").title()
+                        with st.container(border=True):
+                            render_chips([(f"Q{q_idx + 1} · {skill_label}", "accent"), (f"Targets: {q.misconception_targeted}", "warn")])
+                            st.markdown(f"**{q.question}**")
+                            ans_key = f"{pack.request_id}_{q_idx}"
+                            option_labels = [f"{o.label}. {o.text}" for o in q.options]
+                            selected_idx = st.radio(
+                                f"Answer Q{q_idx + 1}",
+                                options=range(len(q.options)),
+                                format_func=lambda i, opts=option_labels: opts[i],
+                                index=None,
+                                key=f"radio_{ans_key}",
+                                label_visibility="collapsed",
+                            )
+                            if selected_idx is not None:
+                                chosen_opt = q.options[selected_idx]
+                                st.session_state.quiz_answers[ans_key] = chosen_opt.label
+                                if chosen_opt.is_correct:
+                                    st.markdown(
+                                        f'<div class="sl-feedback-ok"><strong>✅ Spot on!</strong> {chosen_opt.explanation}</div>',
+                                        unsafe_allow_html=True,
+                                    )
+                                else:
+                                    correct_opt = next((o for o in q.options if o.is_correct), None)
+                                    right_note = f"<br/><strong>Correct ({correct_opt.label}):</strong> {correct_opt.text}" if correct_opt else ""
+                                    st.markdown(
+                                        f'<div class="sl-feedback-err"><strong>⚠️ Misconception spotted:</strong> {chosen_opt.explanation}{right_note}</div>',
+                                        unsafe_allow_html=True,
+                                    )
+                    q1, _ = st.columns([1.4, 3.6])
+                    if q1.button("↻ New Quiz Questions", key=f"regen_quiz_{pack.request_id}", use_container_width=True):
+                        _trigger_regen(msg_idx, "quiz")
+
+                elif active_sec == "Flashcards":
+                    if ext.key_terms:
+                        render_chips([(t, "accent") for t in ext.key_terms])
+                    fc_cols = st.columns(2)
+                    for i, fc in enumerate(pack.flashcards):
+                        with fc_cols[i % 2]:
+                            st.markdown(
+                                f'<div class="sl-flashcard">'
+                                f'<div class="sl-fc-front">{fc.front}</div>'
+                                f'<div class="sl-fc-back">{fc.back}</div>'
+                                f'</div>',
+                                unsafe_allow_html=True,
+                            )
+
+                # Export & AI Tutor Follow-Up Question
+                ex1, ex2 = st.columns([1.5, 3])
+                ex1.download_button(
+                    "⬇ Study Sheet (.md)",
+                    data=export_study_sheet_md(pack),
+                    file_name=f"{ext.topic.lower().replace(' ', '_')[:35]}_study_sheet.md",
+                    mime="text/markdown",
+                    use_container_width=True,
+                    key=f"dl_{pack.request_id}",
+                )
+                ex2.caption(f"Time: `{pack.elapsed_seconds}s` · Models: `{', '.join(pack.models_used[:3])}`")
+
+                if pack.tutor_question and is_last_turn:
+                    st.markdown(
+                        f'<div class="sl-card"><div class="sl-card-kicker">Next Step</div>'
+                        f'<p class="sl-card-body">{pack.tutor_question}</p></div>',
+                        unsafe_allow_html=True,
+                    )
+                    if pack.suggested_followups:
+                        f_cols = st.columns(len(pack.suggested_followups))
+                        for f_i, f_txt in enumerate(pack.suggested_followups):
+                            if f_cols[f_i].button(f_txt, key=f"fup_{pack.request_id}_{f_i}", use_container_width=True):
+                                st.session_state.pending_followup = f_txt
+                                st.rerun()
+
+            # --- SMART CONVERSATIONAL FOLLOW-UP TURN ---
+            elif isinstance(item, FollowupReply):
+                rep = item
+                with st.container(border=True):
+                    st.markdown(rep.answer_markdown)
+
+                    if rep.rag_citations:
+                        with st.expander(f"📚 Cited Sources ({len(rep.rag_citations)})"):
+                            for c_i, cit in enumerate(rep.rag_citations, start=1):
+                                st.markdown(f"**[{c_i}] {cit.source_name}** · `{cit.page_label}`")
+                                st.caption(cit.snippet)
+
+                    if rep.mermaid_code:
+                        components.html(
+                            render_mermaid_html(
+                                rep.mermaid_code,
+                                height=380,
+                                dark_mode=(st.session_state.color_mode == "dark"),
+                                accent=tokens["accent_bright"],
+                                bg=tokens["mermaid_bg"],
+                                node_bg=tokens["mermaid_node"],
+                                text_color=tokens["text"],
+                            ),
+                            height=390,
+                            scrolling=False,
+                        )
+
+                    if rep.quick_quiz is not None:
+                        q = rep.quick_quiz
+                        st.markdown(f"**Quick Check:** {q.question}")
+                        ans_key = f"{rep.reply_id}_q"
+                        opt_labels = [f"{o.label}. {o.text}" for o in q.options]
+                        sel = st.radio(
+                            "Quick check",
+                            options=range(len(q.options)),
+                            format_func=lambda i, opts=opt_labels: opts[i],
+                            index=None,
+                            key=f"radio_{ans_key}",
+                            label_visibility="collapsed",
+                        )
+                        if sel is not None:
+                            co = q.options[sel]
+                            if co.is_correct:
+                                st.markdown(f'<div class="sl-feedback-ok"><strong>✅ Correct!</strong> {co.explanation}</div>', unsafe_allow_html=True)
+                            else:
+                                st.markdown(f'<div class="sl-feedback-err"><strong>⚠️ Not quite:</strong> {co.explanation}</div>', unsafe_allow_html=True)
+
+                    st.caption(f"Model: `{rep.model_used}` · `{rep.elapsed_seconds}s`")
+
+                if rep.tutor_question and is_last_turn:
+                    st.markdown(
+                        f'<div class="sl-card"><div class="sl-card-kicker">Tutor Follow-Up</div>'
+                        f'<p class="sl-card-body">{rep.tutor_question}</p></div>',
+                        unsafe_allow_html=True,
+                    )
+                    if rep.suggested_followups:
+                        f_cols = st.columns(len(rep.suggested_followups))
+                        for f_i, f_txt in enumerate(rep.suggested_followups):
+                            if f_cols[f_i].button(f_txt, key=f"fup_{rep.reply_id}_{f_i}", use_container_width=True):
+                                st.session_state.pending_followup = f_txt
+                                st.rerun()
+
+            if not is_last_turn:
+                st.markdown("---")
 
     # =================================================================
     # CHATGPT-STYLE COMPOSER BAR (Text + '+' Attach Image/PDF + Options)
     # =================================================================
     st.markdown("---")
+    is_followup_mode = len(chat_messages) > 0
+    placeholder_txt = (
+        "Ask a follow-up question in this chat (or click ＋ New Chat in sidebar for a new topic)…"
+        if is_followup_mode
+        else "Ask any study question, paste a textbook passage, or click ＋ to upload a photo/PDF…"
+    )
+
     with st.container(border=True):
         attach_col, text_col, send_col = st.columns([0.65, 4.2, 1.15])
 
@@ -719,7 +772,7 @@ else:
             "Message Deconstruct AI",
             value=st.session_state.composer_draft,
             height=78,
-            placeholder="Ask any study question, paste a textbook passage, or click ＋ to upload a photo/PDF…",
+            placeholder=placeholder_txt,
             label_visibility="collapsed",
         )
         st.session_state.composer_draft = user_text
@@ -731,7 +784,6 @@ else:
             key="comp_send_btn",
         )
 
-        # Show attachment preview if chosen
         ingested = None
         user_label = ""
         if uploaded_img is not None:
@@ -753,7 +805,6 @@ else:
         if ingested and ingested.error:
             st.error(ingested.error)
 
-        # Compact Auto-detect Controls
         o1, o2, o3, o4 = st.columns(4)
         st.session_state.language = o1.selectbox(
             "Language", LANGUAGES, index=LANGUAGES.index(st.session_state.language)
@@ -774,8 +825,14 @@ else:
         elif ingested.error:
             st.error(ingested.error)
         elif not provider_keys:
-            st.warning("No integrated API keys found in Streamlit Secrets. Add `GEMINI_API_KEY` or `GROQ_API_KEY` in Secrets.")
+            st.warning("No integrated API keys found in Streamlit Secrets.")
+        elif is_followup_mode and uploaded_pdf is None and uploaded_img is None:
+            # Smart conversational follow-up in the SAME chat!
+            _run_followup_turn(user_text.strip(), ingested=ingested)
+        elif is_followup_mode and (uploaded_pdf is not None or uploaded_img is not None) and user_text.strip():
+            _run_followup_turn(user_text.strip(), ingested=ingested)
         else:
+            # New topic / first turn -> full Study Pack deconstruction
             progress_bar = st.progress(5, text="Routing to your selected model & retrieving RAG context…")
             try:
                 client = MultiModelClient(
@@ -799,8 +856,7 @@ else:
                 )
                 progress_bar.empty()
                 st.session_state.composer_draft = ""
-                st.session_state.pack_section = "Explanation"
-                _save_pack_to_chat(new_pack)
+                _append_message(new_pack)
                 st.rerun()
             except Exception as exc:
                 progress_bar.empty()
