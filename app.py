@@ -99,6 +99,8 @@ defaults = {
     "color_mode": "dark",
     "composer_draft": "",
     "show_sidebar_attach": False,
+    "show_composer_attach": False,
+    "staged_attachment": None,
     "pending_followup": "",
 }
 for k, v in defaults.items():
@@ -744,29 +746,16 @@ else:
     )
 
     with st.container(border=True):
-        attach_col, text_col, send_col = st.columns([0.65, 4.2, 1.15])
+        attach_col, text_col, send_col = st.columns([0.85, 4.0, 1.15])
 
-        uploaded_img = None
-        uploaded_pdf = None
-        with attach_col:
-            with st.popover("＋", use_container_width=True, help="Attach a textbook photo or PDF (up to 200 MB)"):
-                attach_tab = st.radio(
-                    "Attachment type",
-                    options=["Image (Photo)", "PDF Document"],
-                    key="popover_attach_type",
-                )
-                if attach_tab == "Image (Photo)":
-                    uploaded_img = st.file_uploader(
-                        "Upload Image (JPG/PNG/HEIC, up to 200 MB)",
-                        type=ALLOWED_IMAGE_TYPES,
-                        key="comp_img_upload",
-                    )
-                else:
-                    uploaded_pdf = st.file_uploader(
-                        "Upload PDF (up to 200 MB, indexed into RAG)",
-                        type=["pdf"],
-                        key="comp_pdf_upload",
-                    )
+        if attach_col.button(
+            "＋ Attach" if not st.session_state.show_composer_attach else "✕ Close",
+            use_container_width=True,
+            key="toggle_composer_attach",
+            help="Attach a textbook photo or PDF (up to 200 MB)",
+        ):
+            st.session_state.show_composer_attach = not st.session_state.show_composer_attach
+            st.rerun()
 
         user_text = text_col.text_area(
             "Message Deconstruct AI",
@@ -784,18 +773,62 @@ else:
             key="comp_send_btn",
         )
 
+        # Inline native attachment tray (100% reliable on iOS Safari & Android Chrome!)
+        if st.session_state.show_composer_attach:
+            attach_tab = st.radio(
+                "Choose file type",
+                options=["📷 Image / Camera Photo", "📄 PDF Document"],
+                horizontal=True,
+                key="inline_attach_type",
+                label_visibility="collapsed",
+            )
+            if attach_tab.startswith("📷"):
+                up_img = st.file_uploader(
+                    "Take a photo or choose an image (JPG / PNG / HEIC, up to 200 MB)",
+                    type=ALLOWED_IMAGE_TYPES,
+                    key="comp_img_upload",
+                )
+                if up_img is not None:
+                    raw_img = up_img.getvalue()
+                    processed = process_image_bytes(raw_img, filename=up_img.name)
+                    st.session_state.staged_attachment = {
+                        "ingested": processed,
+                        "preview_bytes": raw_img if not processed.error else None,
+                        "name": up_img.name,
+                        "kind": "image",
+                    }
+            else:
+                up_pdf = st.file_uploader(
+                    "Choose a PDF document (up to 200 MB, indexed into RAG)",
+                    type=["pdf"],
+                    key="comp_pdf_upload",
+                )
+                if up_pdf is not None:
+                    processed = process_pdf_bytes(up_pdf.getvalue(), filename=up_pdf.name)
+                    st.session_state.staged_attachment = {
+                        "ingested": processed,
+                        "preview_bytes": None,
+                        "name": up_pdf.name,
+                        "kind": "pdf",
+                    }
+
+        staged = st.session_state.staged_attachment
         ingested = None
         user_label = ""
-        if uploaded_img is not None:
-            raw_img = uploaded_img.getvalue()
-            st.image(raw_img, caption=f"Attached Image: {uploaded_img.name}", width=260)
-            ingested = process_image_bytes(raw_img, filename=uploaded_img.name)
-            user_label = f"📷 {uploaded_img.name}" + (f" — {user_text.strip()[:90]}" if user_text.strip() else "")
-        elif uploaded_pdf is not None:
-            ingested = process_pdf_bytes(uploaded_pdf.getvalue(), filename=uploaded_pdf.name)
-            if not ingested.error:
-                st.caption(f"📄 Attached PDF: **{uploaded_pdf.name}** ({ingested.page_count} pages · ready for RAG)")
-            user_label = f"📄 {uploaded_pdf.name}" + (f" — {user_text.strip()[:90]}" if user_text.strip() else "")
+        if staged is not None:
+            ingested = staged["ingested"]
+            p_col, rm_col = st.columns([4, 1])
+            if staged["kind"] == "image":
+                if staged.get("preview_bytes"):
+                    p_col.image(staged["preview_bytes"], caption=f"Attached Image: {staged['name']}", width=260)
+                user_label = f"📷 {staged['name']}" + (f" — {user_text.strip()[:90]}" if user_text.strip() else "")
+            else:
+                if not ingested.error:
+                    p_col.success(f"📄 Attached PDF: **{staged['name']}** ({ingested.page_count} pages · ready for RAG)")
+                user_label = f"📄 {staged['name']}" + (f" — {user_text.strip()[:90]}" if user_text.strip() else "")
+            if rm_col.button("Remove", key="remove_staged_file", use_container_width=True):
+                st.session_state.staged_attachment = None
+                st.rerun()
         elif user_text.strip():
             ingested = validate_text_input(user_text)
             user_label = user_text.strip()[:140]
@@ -820,19 +853,22 @@ else:
         )
 
     if send_clicked:
+        has_staged = staged is not None
         if ingested is None:
-            st.warning("Type a question/passage or click **＋** to attach an image or PDF first.")
+            st.warning("Type a question/passage or tap **＋ Attach** to upload an image or PDF first.")
         elif ingested.error:
             st.error(ingested.error)
         elif not provider_keys:
             st.warning("No integrated API keys found in Streamlit Secrets.")
-        elif is_followup_mode and uploaded_pdf is None and uploaded_img is None:
+        elif is_followup_mode and not has_staged:
             # Smart conversational follow-up in the SAME chat!
             _run_followup_turn(user_text.strip(), ingested=ingested)
-        elif is_followup_mode and (uploaded_pdf is not None or uploaded_img is not None) and user_text.strip():
+        elif is_followup_mode and has_staged and user_text.strip():
+            st.session_state.staged_attachment = None
+            st.session_state.show_composer_attach = False
             _run_followup_turn(user_text.strip(), ingested=ingested)
         else:
-            # New topic / first turn -> full Study Pack deconstruction
+            # New topic or attached image/PDF -> full Study Pack deconstruction
             progress_bar = st.progress(5, text="Routing to your selected model & retrieving RAG context…")
             try:
                 client = MultiModelClient(
@@ -856,6 +892,8 @@ else:
                 )
                 progress_bar.empty()
                 st.session_state.composer_draft = ""
+                st.session_state.staged_attachment = None
+                st.session_state.show_composer_attach = False
                 _append_message(new_pack)
                 st.rerun()
             except Exception as exc:
