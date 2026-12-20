@@ -1,13 +1,12 @@
 """Personalized 4-Theme (Dark + Light) Design System for Visual Concept Deconstructor.
 
-Each theme is crafted from the user's uploaded Dribbble references:
-1. "emerald" — Studyloop Emerald (Ref 4 Studyloop + Ref 2 Study Buddy)
-2. "coral"   — Editorial Coral (Anastasia warm cream/coral + Stitch DESIGN.md)
-3. "lime"    — Lime Ask & Solve (Ref 1 Ask-Scan-Solve + Ref 2 Study Buddy)
-4. "aura"    — Aura Mint & Lilac (Ref 3 AI Study Assistant + Nixtio pastel bento)
-
-Every theme supports BOTH stabilized Dark and Light modes with zero text-overlap bugs,
-explicit line-heights, accessible contrast, and smooth GPU-accelerated animations.
+Browser-audited & hardened for BOTH Dark and Light modes:
+- Explicitly themes EVERY BaseWeb/Streamlit widget (textarea, placeholder, secondary buttons,
+  selectboxes, dropdown popovers/listboxes, radio circles, inline code pills, header icons,
+  and sidebar collapse/expand controls) so Streamlit's base="dark" never leaks into Light mode.
+- Pins Streamlit's top header (`Fork` / GitHub) with `position: absolute` at the top corner
+  so it stays anchored at the top and NEVER moves/floats over content when scrolling.
+- Renders Flashcards in a balanced 2-column CSS grid and allows long buttons to wrap cleanly.
 """
 
 from __future__ import annotations
@@ -28,39 +27,38 @@ THEMES: dict[str, dict] = {
             "surface_1": "#101714",
             "surface_2": "#151F1B",
             "surface_3": "#1C2A24",
-            "border": "rgba(255, 255, 255, 0.09)",
-            "border_accent": "rgba(52, 211, 153, 0.30)",
+            "border": "rgba(255, 255, 255, 0.11)",
+            "border_accent": "rgba(52, 211, 153, 0.34)",
             "accent": "#10B981",
             "accent_bright": "#34D399",
-            "accent_soft": "rgba(16, 185, 129, 0.14)",
+            "accent_soft": "rgba(16, 185, 129, 0.15)",
             "accent_ink": "#042819",
             "warn": "#FB7185",
-            "warn_soft": "rgba(251, 113, 133, 0.14)",
+            "warn_soft": "rgba(251, 113, 133, 0.15)",
             "warn_text": "#FFE4E6",
             "ok_soft": "rgba(16, 185, 129, 0.16)",
             "ok_text": "#D1FAE5",
             "text": "#F3FAF6",
             "text_sec": "#A9C2B6",
             "text_muted": "#7C968A",
-            "header_bg": "rgba(9, 14, 12, 0.72)",
             "orb": "radial-gradient(circle at 34% 28%, #A7F3D0 0%, #34D399 40%, #059669 78%, #064E3B 100%)",
             "orb_glow": "rgba(16, 185, 129, 0.55)",
-            "mermaid_mode": "dark",
             "mermaid_bg": "#0B120F",
-            "mermaid_node": "#15251E",
+            "mermaid_node": "#13231C",
+            "mermaid_edge_bg": "#101714",
         },
         "light": {
             "bg": "#F4FAF7",
-            "glow_1": "rgba(16, 185, 129, 0.16)",
-            "glow_2": "rgba(52, 211, 153, 0.12)",
+            "glow_1": "rgba(16, 185, 129, 0.15)",
+            "glow_2": "rgba(52, 211, 153, 0.11)",
             "surface_1": "#FFFFFF",
-            "surface_2": "#EFF7F3",
-            "surface_3": "#E2F1EA",
-            "border": "rgba(15, 45, 34, 0.10)",
-            "border_accent": "rgba(5, 150, 105, 0.28)",
+            "surface_2": "#EDF6F1",
+            "surface_3": "#DFF0E7",
+            "border": "rgba(14, 38, 28, 0.14)",
+            "border_accent": "rgba(5, 150, 105, 0.34)",
             "accent": "#059669",
             "accent_bright": "#047857",
-            "accent_soft": "rgba(16, 185, 129, 0.12)",
+            "accent_soft": "#E4F7EE",
             "accent_ink": "#FFFFFF",
             "warn": "#DC2626",
             "warn_soft": "#FEF2F2",
@@ -68,14 +66,13 @@ THEMES: dict[str, dict] = {
             "ok_soft": "#ECFDF5",
             "ok_text": "#065F46",
             "text": "#0E1F18",
-            "text_sec": "#355145",
-            "text_muted": "#5C786C",
-            "header_bg": "rgba(244, 250, 247, 0.80)",
+            "text_sec": "#314C40",
+            "text_muted": "#587367",
             "orb": "radial-gradient(circle at 34% 28%, #D1FAE5 0%, #34D399 44%, #059669 85%)",
-            "orb_glow": "rgba(5, 150, 105, 0.40)",
-            "mermaid_mode": "light",
+            "orb_glow": "rgba(5, 150, 105, 0.38)",
             "mermaid_bg": "#F7FCF9",
-            "mermaid_node": "#E7F7EF",
+            "mermaid_node": "#E5F6ED",
+            "mermaid_edge_bg": "#FFFFFF",
         },
     },
     "coral": {
@@ -90,36 +87,35 @@ THEMES: dict[str, dict] = {
             "surface_1": "#1A1714",
             "surface_2": "#231F1B",
             "surface_3": "#2E2823",
-            "border": "rgba(255, 245, 235, 0.09)",
-            "border_accent": "rgba(232, 93, 63, 0.35)",
+            "border": "rgba(255, 245, 235, 0.11)",
+            "border_accent": "rgba(232, 93, 63, 0.38)",
             "accent": "#E85D3F",
             "accent_bright": "#FB8467",
             "accent_soft": "rgba(232, 93, 63, 0.16)",
             "accent_ink": "#FFFFFF",
             "warn": "#F59E0B",
-            "warn_soft": "rgba(245, 158, 11, 0.15)",
+            "warn_soft": "rgba(245, 158, 11, 0.16)",
             "warn_text": "#FEF3C7",
             "ok_soft": "rgba(16, 185, 129, 0.16)",
             "ok_text": "#D1FAE5",
             "text": "#FAF5EF",
             "text_sec": "#D1C5B9",
             "text_muted": "#9A8E83",
-            "header_bg": "rgba(18, 16, 14, 0.78)",
             "orb": "radial-gradient(circle at 34% 28%, #FED7AA 0%, #FB8467 38%, #E85D3F 76%, #7C2D12 100%)",
             "orb_glow": "rgba(232, 93, 63, 0.50)",
-            "mermaid_mode": "dark",
             "mermaid_bg": "#151210",
             "mermaid_node": "#261E19",
+            "mermaid_edge_bg": "#1A1714",
         },
         "light": {
             "bg": "#FCF9F4",
             "glow_1": "rgba(232, 93, 63, 0.13)",
             "glow_2": "rgba(245, 158, 11, 0.10)",
             "surface_1": "#FFFFFF",
-            "surface_2": "#F5F0E8",
-            "surface_3": "#ECE5DA",
-            "border": "rgba(28, 28, 25, 0.09)",
-            "border_accent": "rgba(232, 93, 63, 0.30)",
+            "surface_2": "#F4EFE7",
+            "surface_3": "#EAE2D7",
+            "border": "rgba(28, 28, 25, 0.13)",
+            "border_accent": "rgba(232, 93, 63, 0.34)",
             "accent": "#E85D3F",
             "accent_bright": "#C84327",
             "accent_soft": "#FFEDE9",
@@ -130,14 +126,13 @@ THEMES: dict[str, dict] = {
             "ok_soft": "#ECFDF5",
             "ok_text": "#065F46",
             "text": "#18181B",
-            "text_sec": "#4B4742",
-            "text_muted": "#726C66",
-            "header_bg": "rgba(252, 249, 244, 0.84)",
+            "text_sec": "#47433E",
+            "text_muted": "#6E6862",
             "orb": "radial-gradient(circle at 34% 28%, #FDE68A 0%, #FB8467 42%, #E85D3F 84%)",
             "orb_glow": "rgba(232, 93, 63, 0.38)",
-            "mermaid_mode": "light",
             "mermaid_bg": "#FFFDF9",
             "mermaid_node": "#FFEDE9",
+            "mermaid_edge_bg": "#FFFFFF",
         },
     },
     "lime": {
@@ -152,36 +147,35 @@ THEMES: dict[str, dict] = {
             "surface_1": "#141A13",
             "surface_2": "#1B231A",
             "surface_3": "#242E22",
-            "border": "rgba(255, 255, 255, 0.09)",
-            "border_accent": "rgba(163, 230, 53, 0.32)",
+            "border": "rgba(255, 255, 255, 0.11)",
+            "border_accent": "rgba(163, 230, 53, 0.34)",
             "accent": "#84CC16",
             "accent_bright": "#A3E635",
             "accent_soft": "rgba(132, 204, 22, 0.15)",
             "accent_ink": "#142402",
             "warn": "#FB7185",
-            "warn_soft": "rgba(251, 113, 133, 0.14)",
+            "warn_soft": "rgba(251, 113, 133, 0.15)",
             "warn_text": "#FFE4E6",
             "ok_soft": "rgba(132, 204, 22, 0.16)",
             "ok_text": "#ECFCCB",
             "text": "#F5FAF0",
             "text_sec": "#BAC9B0",
             "text_muted": "#87987E",
-            "header_bg": "rgba(13, 17, 12, 0.76)",
             "orb": "radial-gradient(circle at 34% 28%, #ECFCCB 0%, #A3E635 38%, #65A30D 78%, #365314 100%)",
             "orb_glow": "rgba(132, 204, 22, 0.52)",
-            "mermaid_mode": "dark",
             "mermaid_bg": "#0F140E",
-            "mermaid_node": "#1D2818",
+            "mermaid_node": "#1C2717",
+            "mermaid_edge_bg": "#141A13",
         },
         "light": {
             "bg": "#F7FBF3",
-            "glow_1": "rgba(132, 204, 22, 0.16)",
+            "glow_1": "rgba(132, 204, 22, 0.15)",
             "glow_2": "rgba(77, 124, 15, 0.08)",
             "surface_1": "#FFFFFF",
-            "surface_2": "#EFF5EA",
-            "surface_3": "#E3ECDC",
-            "border": "rgba(26, 46, 5, 0.10)",
-            "border_accent": "rgba(101, 163, 13, 0.30)",
+            "surface_2": "#EEF5E8",
+            "surface_3": "#E1ECD8",
+            "border": "rgba(26, 46, 5, 0.13)",
+            "border_accent": "rgba(101, 163, 13, 0.34)",
             "accent": "#65A30D",
             "accent_bright": "#4D7C0F",
             "accent_soft": "#ECFCCB",
@@ -192,14 +186,13 @@ THEMES: dict[str, dict] = {
             "ok_soft": "#ECFCCB",
             "ok_text": "#365314",
             "text": "#1A2412",
-            "text_sec": "#405232",
-            "text_muted": "#647657",
-            "header_bg": "rgba(247, 251, 243, 0.84)",
+            "text_sec": "#3E5030",
+            "text_muted": "#607353",
             "orb": "radial-gradient(circle at 34% 28%, #F7FEE7 0%, #A3E635 45%, #65A30D 88%)",
             "orb_glow": "rgba(101, 163, 13, 0.38)",
-            "mermaid_mode": "light",
             "mermaid_bg": "#FAFDF7",
             "mermaid_node": "#ECFCCB",
+            "mermaid_edge_bg": "#FFFFFF",
         },
     },
     "aura": {
@@ -214,8 +207,8 @@ THEMES: dict[str, dict] = {
             "surface_1": "#151423",
             "surface_2": "#1D1B2E",
             "surface_3": "#27243D",
-            "border": "rgba(255, 255, 255, 0.09)",
-            "border_accent": "rgba(167, 139, 250, 0.35)",
+            "border": "rgba(255, 255, 255, 0.11)",
+            "border_accent": "rgba(167, 139, 250, 0.38)",
             "accent": "#2DD4BF",
             "accent_bright": "#5EEAD4",
             "accent_soft": "rgba(167, 139, 250, 0.16)",
@@ -228,22 +221,21 @@ THEMES: dict[str, dict] = {
             "text": "#F5F3FF",
             "text_sec": "#C4BEDB",
             "text_muted": "#8F88AD",
-            "header_bg": "rgba(14, 13, 23, 0.78)",
             "orb": "radial-gradient(circle at 32% 28%, #CCFBF1 0%, #2DD4BF 38%, #7C3AED 80%, #2E1065 100%)",
             "orb_glow": "rgba(45, 212, 191, 0.48)",
-            "mermaid_mode": "dark",
             "mermaid_bg": "#11101C",
             "mermaid_node": "#1F1B36",
+            "mermaid_edge_bg": "#151423",
         },
         "light": {
             "bg": "#F5F3FA",
             "glow_1": "rgba(124, 58, 237, 0.13)",
             "glow_2": "rgba(13, 148, 136, 0.13)",
             "surface_1": "#FFFFFF",
-            "surface_2": "#EEEAF7",
-            "surface_3": "#E3DDF1",
-            "border": "rgba(46, 16, 101, 0.10)",
-            "border_accent": "rgba(124, 58, 237, 0.28)",
+            "surface_2": "#EDE9F7",
+            "surface_3": "#E1DAF0",
+            "border": "rgba(46, 16, 101, 0.13)",
+            "border_accent": "rgba(124, 58, 237, 0.32)",
             "accent": "#0D9488",
             "accent_bright": "#7C3AED",
             "accent_soft": "#EDE9FE",
@@ -254,14 +246,13 @@ THEMES: dict[str, dict] = {
             "ok_soft": "#CCFBF1",
             "ok_text": "#115E59",
             "text": "#1A152E",
-            "text_sec": "#473E66",
-            "text_muted": "#6D638E",
-            "header_bg": "rgba(245, 243, 250, 0.84)",
+            "text_sec": "#443B63",
+            "text_muted": "#6B618C",
             "orb": "radial-gradient(circle at 32% 28%, #CCFBF1 0%, #5EEAD4 36%, #8B5CF6 82%)",
             "orb_glow": "rgba(124, 58, 237, 0.36)",
-            "mermaid_mode": "light",
             "mermaid_bg": "#FAF9FD",
             "mermaid_node": "#EDE9FE",
+            "mermaid_edge_bg": "#FFFFFF",
         },
     },
 }
@@ -275,7 +266,7 @@ def get_theme_tokens(theme_id: str = "emerald", mode: str = "dark") -> dict:
 
 def build_logo_svg(accent: str, accent_bright: str, size: int = 38) -> str:
     return f"""<svg width="{size}" height="{size}" viewBox="0 0 40 40" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" style="flex-shrink:0;display:block;">
-  <rect width="40" height="40" rx="12" fill="#0F1714" stroke="{accent_bright}" stroke-opacity="0.45" stroke-width="1.2"/>
+  <rect width="40" height="40" rx="12" fill="#0F1714" stroke="{accent_bright}" stroke-opacity="0.48" stroke-width="1.2"/>
   <circle cx="20" cy="20" r="10" fill="{accent}" fill-opacity="0.22"/>
   <path d="M20 10L29 26.5H11L20 10Z" stroke="#F8FAFC" stroke-width="1.8" stroke-linejoin="round"/>
   <path d="M13.5 21L26.5 16.5" stroke="{accent_bright}" stroke-width="2" stroke-linecap="round"/>
@@ -287,12 +278,14 @@ def build_logo_svg(accent: str, accent_bright: str, size: int = 38) -> str:
 
 def inject_custom_css(theme_id: str = "emerald", mode: str = "dark") -> None:
     t = get_theme_tokens(theme_id, mode)
+    color_scheme = "light" if mode == "light" else "dark"
     st.markdown(
         f"""
         <style>
-        @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Source+Code+Pro:wght@500;600&display=swap');
+        @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Source+Code+Pro:wght@500;600&family=Noto+Sans+Arabic:wght@400;600;700&display=swap');
 
         :root {{
+            color-scheme: {color_scheme};
             --bg-canvas: {t["bg"]};
             --surface-1: {t["surface_1"]};
             --surface-2: {t["surface_2"]};
@@ -317,9 +310,8 @@ def inject_custom_css(theme_id: str = "emerald", mode: str = "dark") -> None:
             --radius-pill: 9999px;
         }}
 
-        /* Smooth animations & transitions */
         @keyframes vcdFadeUp {{
-            from {{ opacity: 0; transform: translateY(10px); }}
+            from {{ opacity: 0; transform: translateY(8px); }}
             to   {{ opacity: 1; transform: translateY(0); }}
         }}
         @keyframes vcdOrbFloat {{
@@ -342,9 +334,9 @@ def inject_custom_css(theme_id: str = "emerald", mode: str = "dark") -> None:
             }}
         }}
 
-        /* Safe font application (preserves Streamlit's Material icon font) */
+        /* Safe font stack (preserves Streamlit's Material icon font) */
         html, body, .stApp, .stMarkdown, .stText, p, li, label, input, textarea, button, h1, h2, h3, h4 {{
-            font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+            font-family: 'Plus Jakarta Sans', 'Noto Sans Arabic', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
         }}
         code, pre, [data-testid="stCode"] code {{
             font-family: 'Source Code Pro', monospace !important;
@@ -357,23 +349,50 @@ def inject_custom_css(theme_id: str = "emerald", mode: str = "dark") -> None:
                 radial-gradient(ellipse 42% 32% at 90% 18%, {t["glow_2"]}, transparent 60%),
                 var(--bg-canvas) !important;
             color: var(--text-primary) !important;
-            transition: background 280ms ease, color 220ms ease;
+            transition: background 260ms ease, color 200ms ease;
         }}
 
+        /* Pin GitHub / Fork / Share header at top corner — NEVER floats down while scrolling! */
         header[data-testid="stHeader"] {{
+            position: absolute !important;
+            top: 0 !important;
+            left: 0 !important;
+            right: 0 !important;
+            z-index: 40 !important;
             background: transparent !important;
+            box-shadow: none !important;
+        }}
+        /* Make top header & sidebar toggle icons 100% crisp in BOTH Light and Dark mode */
+        header[data-testid="stHeader"] button,
+        header[data-testid="stHeader"] a,
+        header[data-testid="stHeader"] span,
+        [data-testid="stToolbar"] button,
+        [data-testid="stToolbar"] a,
+        [data-testid="stSidebarCollapseButton"] button,
+        [data-testid="collapsedControl"] button,
+        [data-testid="stExpandSidebarButton"] {{
+            color: var(--text-primary) !important;
+            background: transparent !important;
+        }}
+        header[data-testid="stHeader"] svg,
+        [data-testid="stToolbar"] svg,
+        [data-testid="stSidebarCollapseButton"] svg,
+        [data-testid="collapsedControl"] svg,
+        [data-testid="stExpandSidebarButton"] svg {{
+            color: var(--text-primary) !important;
+            fill: var(--text-primary) !important;
         }}
         #MainMenu, footer {{ visibility: hidden; }}
 
         .block-container {{
-            max-width: 1100px !important;
-            padding-top: 4.5rem !important;
-            padding-bottom: 3.5rem !important;
+            max-width: 1080px !important;
+            padding-top: 4.4rem !important;
+            padding-bottom: 4rem !important;
             padding-left: 1.5rem !important;
             padding-right: 1.5rem !important;
         }}
 
-        /* Explicit readable typography for BOTH Light and Dark modes */
+        /* Typography & Inline Code stabilized for BOTH Dark & Light modes */
         .stMarkdown p, .stMarkdown li, .stMarkdown span {{
             line-height: 1.6 !important;
             color: var(--text-primary);
@@ -390,18 +409,33 @@ def inject_custom_css(theme_id: str = "emerald", mode: str = "dark") -> None:
             color: var(--text-muted) !important;
             line-height: 1.45 !important;
         }}
+        .stMarkdown code,
+        [data-testid="stCaptionContainer"] code,
+        p code {{
+            background-color: var(--surface-2) !important;
+            color: var(--accent-bright) !important;
+            border: 1px solid var(--border-subtle) !important;
+            border-radius: 6px !important;
+            padding: 1px 6px !important;
+            font-size: 0.84em !important;
+        }}
         hr {{
             border-color: var(--border-subtle) !important;
-            margin: 1.25rem 0 !important;
+            margin: 1.15rem 0 !important;
         }}
 
-        /* Sidebar */
+        /* Sidebar stabilized for BOTH Dark & Light */
         section[data-testid="stSidebar"] {{
             background: var(--surface-1) !important;
             border-right: 1px solid var(--border-subtle) !important;
         }}
+        section[data-testid="stSidebar"] p,
+        section[data-testid="stSidebar"] span,
+        section[data-testid="stSidebar"] label {{
+            color: var(--text-primary);
+        }}
 
-        /* Brand Header */
+        /* Brand Header Strip */
         .sl-brand-row {{
             display: flex;
             align-items: center;
@@ -411,7 +445,7 @@ def inject_custom_css(theme_id: str = "emerald", mode: str = "dark") -> None:
             border-bottom: 1px solid var(--border-subtle);
             margin-bottom: 0.9rem;
             flex-wrap: wrap;
-            animation: vcdFadeUp 360ms cubic-bezier(0.2, 0, 0, 1);
+            animation: vcdFadeUp 320ms cubic-bezier(0.2, 0, 0, 1);
         }}
         .sl-brand-left {{
             display: flex;
@@ -461,25 +495,25 @@ def inject_custom_css(theme_id: str = "emerald", mode: str = "dark") -> None:
         /* Animated Glowing Orb Hero */
         .sl-hero {{
             text-align: center;
-            padding: 1.1rem 0.5rem 1.25rem 0.5rem;
+            padding: 0.9rem 0.5rem 1.2rem 0.5rem;
             max-width: 720px;
             margin: 0 auto;
-            animation: vcdFadeUp 420ms cubic-bezier(0.2, 0, 0, 1);
+            animation: vcdFadeUp 380ms cubic-bezier(0.2, 0, 0, 1);
         }}
         .sl-orb-wrap {{
             display: flex;
             justify-content: center;
-            margin-bottom: 1.1rem;
+            margin-bottom: 1rem;
         }}
         .sl-orb {{
-            width: 70px;
-            height: 70px;
+            width: 68px;
+            height: 68px;
             border-radius: 50%;
             background: {t["orb"]};
             box-shadow:
                 0 0 38px {t["orb_glow"]},
                 0 0 80px {t["glow_1"]},
-                inset 0 -6px 14px rgba(0, 0, 0, 0.22);
+                inset 0 -6px 14px rgba(0, 0, 0, 0.20);
             position: relative;
             animation: vcdOrbFloat 4.8s ease-in-out infinite;
         }}
@@ -500,7 +534,7 @@ def inject_custom_css(theme_id: str = "emerald", mode: str = "dark") -> None:
             margin-bottom: 0.45rem;
         }}
         .sl-hero-title {{
-            font-size: clamp(1.75rem, 4.2vw, 2.75rem);
+            font-size: clamp(1.75rem, 4.2vw, 2.7rem);
             font-weight: 800;
             line-height: 1.16;
             letter-spacing: -0.03em;
@@ -511,7 +545,7 @@ def inject_custom_css(theme_id: str = "emerald", mode: str = "dark") -> None:
             font-size: 0.96rem;
             line-height: 1.55;
             color: var(--text-secondary);
-            margin: 0.6rem auto 0 auto;
+            margin: 0.55rem auto 0 auto;
             max-width: 560px;
         }}
 
@@ -522,8 +556,7 @@ def inject_custom_css(theme_id: str = "emerald", mode: str = "dark") -> None:
             border-radius: var(--radius-xl) !important;
             padding: 1.15rem 1.25rem !important;
             margin-bottom: 0.9rem !important;
-            transition: border-color 180ms ease, background 240ms ease, box-shadow 180ms ease;
-            animation: vcdFadeUp 360ms cubic-bezier(0.2, 0, 0, 1);
+            transition: border-color 180ms ease, background 240ms ease;
         }}
         div[data-testid="stVerticalBlockBorderWrapper"]:hover {{
             border-color: var(--border-accent) !important;
@@ -534,8 +567,7 @@ def inject_custom_css(theme_id: str = "emerald", mode: str = "dark") -> None:
             display: grid;
             grid-template-columns: repeat(4, minmax(0, 1fr));
             gap: 12px;
-            margin: 0.85rem 0 1.25rem 0;
-            animation: vcdFadeUp 380ms cubic-bezier(0.2, 0, 0, 1);
+            margin: 0.8rem 0 1.15rem 0;
         }}
         .sl-kpi {{
             background: var(--surface-1);
@@ -545,7 +577,7 @@ def inject_custom_css(theme_id: str = "emerald", mode: str = "dark") -> None:
             transition: transform 180ms ease, border-color 180ms ease;
         }}
         .sl-kpi:hover {{
-            transform: translateY(-3px);
+            transform: translateY(-2px);
             border-color: var(--border-accent);
         }}
         .sl-kpi-label {{
@@ -554,10 +586,10 @@ def inject_custom_css(theme_id: str = "emerald", mode: str = "dark") -> None:
             text-transform: uppercase;
             letter-spacing: 0.06em;
             color: var(--text-muted);
-            margin-bottom: 0.35rem;
+            margin-bottom: 0.3rem;
         }}
         .sl-kpi-val {{
-            font-size: 1.5rem;
+            font-size: 1.45rem;
             font-weight: 800;
             color: var(--text-primary);
             line-height: 1.15;
@@ -567,7 +599,7 @@ def inject_custom_css(theme_id: str = "emerald", mode: str = "dark") -> None:
             font-size: 0.75rem;
             font-weight: 600;
             color: var(--accent-bright);
-            margin-top: 0.3rem;
+            margin-top: 0.25rem;
         }}
 
         /* Content Cards */
@@ -577,11 +609,7 @@ def inject_custom_css(theme_id: str = "emerald", mode: str = "dark") -> None:
             border-radius: var(--radius-lg);
             padding: 1.15rem 1.25rem;
             margin-bottom: 0.85rem;
-            animation: vcdFadeUp 340ms cubic-bezier(0.2, 0, 0, 1);
-            transition: transform 180ms ease, border-color 180ms ease;
-        }}
-        .sl-card:hover {{
-            border-color: var(--border-accent);
+            animation: vcdFadeUp 300ms cubic-bezier(0.2, 0, 0, 1);
         }}
         .sl-card.accent {{
             background: linear-gradient(135deg, var(--accent-soft), var(--surface-1));
@@ -615,14 +643,14 @@ def inject_custom_css(theme_id: str = "emerald", mode: str = "dark") -> None:
         }}
         .sl-card.warn .sl-card-body {{ color: var(--warn-text); }}
 
-        /* Theme Preview Card */
+        /* Theme Preview Cards */
         .sl-theme-card {{
             background: var(--surface-2);
             border: 1px solid var(--border-subtle);
             border-radius: var(--radius-lg);
             padding: 1rem 1.05rem 0.85rem 1.05rem;
             margin-bottom: 0.65rem;
-            transition: transform 180ms ease, border-color 180ms ease;
+            transition: transform 160ms ease, border-color 160ms ease;
         }}
         .sl-theme-card.active {{
             border: 1.8px solid var(--accent);
@@ -632,16 +660,12 @@ def inject_custom_css(theme_id: str = "emerald", mode: str = "dark") -> None:
             transform: translateY(-2px);
             border-color: var(--accent-bright);
         }}
-        .sl-swatches {{
-            display: flex;
-            gap: 6px;
-            margin-bottom: 0.6rem;
-        }}
+        .sl-swatches {{ display: flex; gap: 6px; margin-bottom: 0.6rem; }}
         .sl-swatch {{
             width: 24px;
             height: 24px;
             border-radius: 50%;
-            border: 1px solid rgba(128, 128, 128, 0.32);
+            border: 1px solid rgba(128, 128, 128, 0.35);
         }}
 
         /* Chips */
@@ -674,63 +698,158 @@ def inject_custom_css(theme_id: str = "emerald", mode: str = "dark") -> None:
             color: var(--warn-text);
         }}
 
-        /* Buttons */
+        /* ALL Buttons — high-specificity fixes so secondary buttons NEVER turn black-on-black in Light mode */
         .stButton > button,
-        .stDownloadButton > button {{
+        .stDownloadButton > button,
+        button[data-testid="stBaseButton-secondary"],
+        button[kind="secondary"] {{
             border-radius: var(--radius-pill) !important;
             font-weight: 700 !important;
-            font-size: 0.85rem !important;
-            line-height: 1.25 !important;
+            font-size: 0.84rem !important;
+            line-height: 1.3 !important;
             min-height: 2.55rem !important;
+            height: auto !important;
+            padding: 0.48rem 0.95rem !important;
+            white-space: normal !important;
             border: 1px solid var(--border-subtle) !important;
             background: var(--surface-2) !important;
+            background-color: var(--surface-2) !important;
             color: var(--text-primary) !important;
-            transition: transform 150ms cubic-bezier(0.2, 0, 0, 1), background 160ms ease, border-color 160ms ease, box-shadow 160ms ease !important;
+            transition: transform 140ms ease, background-color 150ms ease, border-color 150ms ease !important;
+        }}
+        .stButton > button p,
+        .stDownloadButton > button p,
+        button[data-testid="stBaseButton-secondary"] p {{
+            color: inherit !important;
+            line-height: 1.3 !important;
+            margin: 0 !important;
         }}
         .stButton > button:hover,
-        .stDownloadButton > button:hover {{
+        .stDownloadButton > button:hover,
+        button[data-testid="stBaseButton-secondary"]:hover {{
             border-color: var(--accent-bright) !important;
             background: var(--surface-3) !important;
+            background-color: var(--surface-3) !important;
             color: var(--text-primary) !important;
-            transform: translateY(-2px);
+            transform: translateY(-1px);
         }}
-        .stButton > button:active,
-        .stDownloadButton > button:active {{
-            transform: translateY(0px) scale(0.98);
-        }}
-        .stButton > button[kind="primary"] {{
+        .stButton > button[kind="primary"],
+        button[data-testid="stBaseButton-primary"] {{
             background: var(--accent) !important;
+            background-color: var(--accent) !important;
             color: var(--accent-ink) !important;
             border-color: var(--accent) !important;
-            box-shadow: 0 6px 20px -4px {t["orb_glow"]} !important;
+            box-shadow: 0 6px 18px -4px {t["orb_glow"]} !important;
         }}
-        .stButton > button[kind="primary"]:hover {{
+        .stButton > button[kind="primary"] p,
+        button[data-testid="stBaseButton-primary"] p {{
+            color: var(--accent-ink) !important;
+        }}
+        .stButton > button[kind="primary"]:hover,
+        button[data-testid="stBaseButton-primary"]:hover {{
             background: var(--accent-bright) !important;
+            background-color: var(--accent-bright) !important;
             border-color: var(--accent-bright) !important;
             color: var(--accent-ink) !important;
         }}
 
-        /* Inputs, Selects, Uploader & Expander stabilized for BOTH Dark & Light */
-        .stTextArea textarea,
-        .stTextInput input,
-        .stSelectbox div[data-baseweb="select"] > div {{
+        /* Textarea & TextInput — fixes white-on-white typed text & placeholder in Light mode! */
+        .stTextArea [data-baseweb="textarea"],
+        .stTextArea [data-baseweb="base-input"],
+        .stTextInput [data-baseweb="input"],
+        .stTextInput [data-baseweb="base-input"] {{
             background: var(--surface-2) !important;
+            background-color: var(--surface-2) !important;
             border: 1px solid var(--border-subtle) !important;
             border-radius: var(--radius-md) !important;
-            color: var(--text-primary) !important;
-            transition: border-color 160ms ease, box-shadow 160ms ease;
         }}
-        .stTextArea textarea:focus,
-        .stTextInput input:focus {{
+        .stTextArea textarea,
+        .stTextInput input {{
+            background: transparent !important;
+            background-color: transparent !important;
+            color: var(--text-primary) !important;
+            -webkit-text-fill-color: var(--text-primary) !important;
+            caret-color: var(--accent) !important;
+            border: none !important;
+            font-size: 0.94rem !important;
+            line-height: 1.5 !important;
+        }}
+        .stTextArea textarea::placeholder,
+        .stTextInput input::placeholder {{
+            color: var(--text-muted) !important;
+            -webkit-text-fill-color: var(--text-muted) !important;
+            opacity: 1 !important;
+        }}
+        .stTextArea [data-baseweb="textarea"]:focus-within,
+        .stTextInput [data-baseweb="input"]:focus-within {{
             border-color: var(--accent) !important;
             box-shadow: 0 0 0 3px var(--accent-soft) !important;
         }}
-        .stTextArea label, .stTextInput label, .stSelectbox label, .stFileUploader label {{
+
+        /* Selectbox & Dropdown Popup Menu — fixes pitch-black selects & menus in Light mode! */
+        .stSelectbox [data-baseweb="select"] > div {{
+            background: var(--surface-2) !important;
+            background-color: var(--surface-2) !important;
+            border: 1px solid var(--border-subtle) !important;
+            border-radius: var(--radius-md) !important;
+            color: var(--text-primary) !important;
+        }}
+        .stSelectbox [data-baseweb="select"] span,
+        .stSelectbox [data-baseweb="select"] div,
+        .stSelectbox [data-baseweb="select"] input {{
+            color: var(--text-primary) !important;
+            -webkit-text-fill-color: var(--text-primary) !important;
+        }}
+        .stSelectbox [data-baseweb="select"] svg {{
+            fill: var(--text-primary) !important;
+            color: var(--text-primary) !important;
+        }}
+        div[data-baseweb="popover"],
+        div[data-baseweb="popover"] > div,
+        ul[data-baseweb="menu"],
+        ul[role="listbox"] {{
+            background: var(--surface-1) !important;
+            background-color: var(--surface-1) !important;
+            border: 1px solid var(--border-subtle) !important;
+            border-radius: var(--radius-md) !important;
+            color: var(--text-primary) !important;
+        }}
+        li[role="option"] {{
+            background: transparent !important;
+            color: var(--text-primary) !important;
+        }}
+        li[role="option"]:hover,
+        li[role="option"][aria-selected="true"] {{
+            background: var(--accent-soft) !important;
+            color: var(--accent-bright) !important;
+        }}
+
+        /* Labels */
+        .stTextArea label, .stTextInput label, .stSelectbox label, .stFileUploader label, .stToggle label {{
             color: var(--text-secondary) !important;
             font-weight: 600 !important;
             font-size: 0.82rem !important;
-            margin-bottom: 0.25rem !important;
         }}
+        .stToggle label p {{
+            color: var(--text-primary) !important;
+        }}
+
+        /* Radio buttons — fixes solid black circles in Light mode! */
+        div[data-testid="stRadio"] label p {{
+            color: var(--text-primary) !important;
+            font-size: 0.92rem !important;
+            line-height: 1.45 !important;
+        }}
+        div[data-testid="stRadio"] [role="radiogroup"] label > div:first-child {{
+            background-color: var(--surface-1) !important;
+            border: 2px solid var(--text-muted) !important;
+        }}
+        div[data-testid="stRadio"] [role="radiogroup"] label:has(input:checked) > div:first-child {{
+            border-color: var(--accent) !important;
+            background-color: var(--accent) !important;
+        }}
+
+        /* File Uploader & Expander */
         [data-testid="stFileUploaderDropzone"] {{
             background: var(--surface-2) !important;
             border: 1.5px dashed var(--border-accent) !important;
@@ -746,13 +865,13 @@ def inject_custom_css(theme_id: str = "emerald", mode: str = "dark") -> None:
             border-radius: var(--radius-lg) !important;
             color: var(--text-primary) !important;
         }}
-        [data-testid="stExpander"] summary {{
+        [data-testid="stExpander"] summary,
+        [data-testid="stExpander"] summary p {{
             color: var(--text-primary) !important;
         }}
-        div[data-testid="stRadio"] label p {{
+        [data-testid="stExpander"] svg {{
+            fill: var(--text-primary) !important;
             color: var(--text-primary) !important;
-            font-size: 0.92rem !important;
-            line-height: 1.45 !important;
         }}
 
         /* Tables */
@@ -782,7 +901,6 @@ def inject_custom_css(theme_id: str = "emerald", mode: str = "dark") -> None:
             color: var(--ok-text);
             font-size: 0.9rem;
             line-height: 1.5;
-            animation: vcdFadeUp 260ms ease-out;
         }}
         .sl-feedback-err {{
             background: var(--warn-soft);
@@ -793,21 +911,27 @@ def inject_custom_css(theme_id: str = "emerald", mode: str = "dark") -> None:
             color: var(--warn-text);
             font-size: 0.9rem;
             line-height: 1.5;
-            animation: vcdFadeUp 260ms ease-out;
         }}
 
-        /* Flashcard */
+        /* Balanced 2-Column Flashcard CSS Grid */
+        .sl-fc-grid {{
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 12px;
+            margin: 0.5rem 0 0.85rem 0;
+        }}
         .sl-flashcard {{
             background: var(--surface-1);
             border: 1px solid var(--border-subtle);
             border-radius: var(--radius-lg);
             padding: 1.05rem 1.15rem;
-            margin-bottom: 0.7rem;
-            transition: transform 180ms ease, border-color 180ms ease;
-            animation: vcdFadeUp 340ms ease-out;
+            display: flex;
+            flex-direction: column;
+            justify-content: flex-start;
+            transition: transform 160ms ease, border-color 160ms ease;
         }}
         .sl-flashcard:hover {{
-            transform: translateY(-3px);
+            transform: translateY(-2px);
             border-color: var(--border-accent);
         }}
         .sl-fc-front {{
@@ -834,7 +958,7 @@ def inject_custom_css(theme_id: str = "emerald", mode: str = "dark") -> None:
             color: var(--text-primary);
             font-size: 0.95rem;
             line-height: 1.5;
-            animation: vcdFadeUp 260ms ease-out;
+            animation: vcdFadeUp 240ms ease-out;
         }}
         .sl-chat-user-meta {{
             font-size: 0.72rem;
@@ -846,22 +970,18 @@ def inject_custom_css(theme_id: str = "emerald", mode: str = "dark") -> None:
         /* Mobile Optimization */
         @media (max-width: 768px) {{
             .block-container {{
-                padding-top: 4.2rem !important;
+                padding-top: 4.1rem !important;
                 padding-left: 0.85rem !important;
                 padding-right: 0.85rem !important;
-                padding-bottom: 3rem !important;
+                padding-bottom: 3.5rem !important;
             }}
-            .sl-hero {{ padding: 0.65rem 0.25rem 0.9rem 0.25rem; }}
+            .sl-hero {{ padding: 0.55rem 0.25rem 0.85rem 0.25rem; }}
             .sl-orb {{ width: 58px; height: 58px; }}
-            .sl-kpi-grid {{
-                grid-template-columns: repeat(2, minmax(0, 1fr));
-                gap: 9px;
-            }}
+            .sl-kpi-grid {{ grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; }}
+            .sl-fc-grid {{ grid-template-columns: 1fr; }}
             .sl-kpi {{ padding: 0.8rem 0.85rem; }}
             .sl-kpi-val {{ font-size: 1.25rem; }}
-            div[data-testid="stVerticalBlockBorderWrapper"] {{
-                padding: 0.9rem 0.9rem !important;
-            }}
+            div[data-testid="stVerticalBlockBorderWrapper"] {{ padding: 0.9rem 0.9rem !important; }}
         }}
         </style>
         """,
@@ -943,3 +1063,15 @@ def render_chips(items: list[tuple[str, str]]) -> None:
         if text
     )
     st.markdown(f'<div class="sl-chips">{spans}</div>', unsafe_allow_html=True)
+
+
+def render_flashcards_grid(flashcards: list) -> None:
+    """Render flashcards in a balanced 2-column CSS grid (1-col on mobile)."""
+    cards_html = "".join(
+        f'<div class="sl-flashcard">'
+        f'<div class="sl-fc-front">{html.escape(fc.front)}</div>'
+        f'<div class="sl-fc-back">{html.escape(fc.back)}</div>'
+        f'</div>'
+        for fc in flashcards
+    )
+    st.markdown(f'<div class="sl-fc-grid">{cards_html}</div>', unsafe_allow_html=True)

@@ -34,10 +34,12 @@ if not hasattr(_llm_client, "_call_gemini_native") or "gemini-3.8-flash" not in 
     _llm_client = importlib.reload(_llm_client)
 if not hasattr(_rag, "SessionRAGIndex"):
     _rag = importlib.reload(_rag)
-if not hasattr(_pipeline, "answer_followup") or "rag_index" not in inspect.signature(_pipeline.run_full_pipeline).parameters:
+if not hasattr(_pipeline, "detect_input_language") or not hasattr(_pipeline, "answer_followup"):
     _pipeline = importlib.reload(_pipeline)
-if not hasattr(_ui, "THEMES"):
+if not hasattr(_ui, "render_flashcards_grid"):
     _ui = importlib.reload(_ui)
+if "edge_bg" not in inspect.signature(_mermaid_utils.render_mermaid_html).parameters:
+    _mermaid_utils = importlib.reload(_mermaid_utils)
 
 MultiModelClient = _llm_client.MultiModelClient
 get_all_provider_keys = _llm_client.get_all_provider_keys
@@ -65,6 +67,7 @@ get_theme_tokens = _ui.get_theme_tokens
 inject_custom_css = _ui.inject_custom_css
 render_brand_header = _ui.render_brand_header
 render_chips = _ui.render_chips
+render_flashcards_grid = _ui.render_flashcards_grid
 render_hero = _ui.render_hero
 render_kpi_row = _ui.render_kpi_row
 
@@ -74,7 +77,7 @@ st.set_page_config(
     page_title="Visual Concept Deconstructor",
     page_icon="assets/logo.svg",
     layout="wide",
-    initial_sidebar_state="expanded",
+    initial_sidebar_state="auto",
 )
 
 # --- Session State Initialization ---
@@ -566,6 +569,7 @@ else:
                             bg=tokens["mermaid_bg"],
                             node_bg=tokens["mermaid_node"],
                             text_color=tokens["text"],
+                            edge_bg=tokens["mermaid_edge_bg"],
                         ),
                         height=440,
                         scrolling=False,
@@ -633,16 +637,7 @@ else:
                 elif active_sec == "Flashcards":
                     if ext.key_terms:
                         render_chips([(t, "accent") for t in ext.key_terms])
-                    fc_cols = st.columns(2)
-                    for i, fc in enumerate(pack.flashcards):
-                        with fc_cols[i % 2]:
-                            st.markdown(
-                                f'<div class="sl-flashcard">'
-                                f'<div class="sl-fc-front">{fc.front}</div>'
-                                f'<div class="sl-fc-back">{fc.back}</div>'
-                                f'</div>',
-                                unsafe_allow_html=True,
-                            )
+                    render_flashcards_grid(pack.flashcards)
 
                 # Export & AI Tutor Follow-Up Question
                 ex1, ex2 = st.columns([1.5, 3])
@@ -691,6 +686,7 @@ else:
                                 bg=tokens["mermaid_bg"],
                                 node_bg=tokens["mermaid_node"],
                                 text_color=tokens["text"],
+                                edge_bg=tokens["mermaid_edge_bg"],
                             ),
                             height=390,
                             scrolling=False,

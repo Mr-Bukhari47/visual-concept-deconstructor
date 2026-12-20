@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import concurrent.futures
+import re
 import time
 import uuid
 from typing import Callable, Optional
@@ -41,6 +42,37 @@ def _wrap_source(text: str) -> str:
     return f"<<<USER_SOURCE_DATA>>>\n{text}\n<<<END_USER_SOURCE_DATA>>>"
 
 
+_ROMAN_URDU_MARKERS = {
+    "kya", "hai", "hain", "kaise", "samjhao", "samjha", "batao", "mein", "aur",
+    "kyun", "kyunki", "hota", "hoti", "hote", "karna", "karke", "iska", "iski",
+    "ye", "yeh", "woh", "matlab", "farq", "asani", "urdu",
+}
+
+
+def detect_input_language(text: str) -> str:
+    """Fast deterministic language/script detection for Auto-detect accuracy."""
+    s = (text or "").strip()
+    if not s:
+        return "English"
+    # Urdu-specific Perso-Arabic letters (ٹ ڈ ڑ ے ہ ں پ چ ژ گ)
+    if re.search(r"[\u0679\u0688\u0691\u06D2\u06C1\u06BA\u067E\u0686\u0698\u06AF]", s):
+        return "Urdu"
+    # General Arabic script
+    if re.search(r"[\u0600-\u06FF]", s):
+        return "Arabic"
+    # Devanagari (Hindi)
+    if re.search(r"[\u0900-\u097F]", s):
+        return "Hindi"
+    # CJK (Chinese)
+    if re.search(r"[\u4E00-\u9FFF]", s):
+        return "Chinese"
+    # Roman Urdu heuristic (require >= 2 high-signal tokens)
+    words = set(re.findall(r"[a-zA-Z]+", s.lower()))
+    if len(words & _ROMAN_URDU_MARKERS) >= 2:
+        return "Roman Urdu"
+    return ""
+
+
 def _effective_choice(user_val: str, detected_val: str) -> str:
     if user_val and user_val != AUTO_OPTION:
         return user_val
@@ -55,14 +87,21 @@ def extract_concepts(
     subject: str,
     rag_context: str = "",
 ) -> tuple[ExtractionResult, str]:
+    heuristic_lang = detect_input_language(ingested.text) if language == AUTO_OPTION else language
+    lang_directive = (
+        f"IMPORTANT: Write `topic`, concept `label`s, `definition`s, `relation`s, and `key_terms` in **{heuristic_lang}** and set `detected_language` to \"{heuristic_lang}\"."
+        if heuristic_lang
+        else "Detect the exact language of the student's input (e.g. English, Urdu, Roman Urdu, Arabic, Hindi, Spanish, French, German, Chinese) and write `topic`, concept `label`s, and `definition`s in that same language."
+    )
     system_prompt = (
         "You are an expert educational content analyzer. "
         "Read the student's question, textbook passage, PDF text, or textbook page image carefully. "
         "Determine if it is safe and educational (history/medicine/science are educational). "
         "If it is harmful or completely non-educational spam, set is_educational=false and give a polite refusal_reason. "
         "Otherwise extract 5 to 12 key concepts grounded strictly in the source (each with a short evidence_span) "
-        "and their relationships. Also auto-detect language, subject, study level (School/College/University), "
-        "and user_intent (explain/solve/compare/summarize/derive/analyze). "
+        "and their relationships. Keep every concept `id` in pure ASCII snake_case (e.g. `c_1`, `light_energy`) even when labels are non-English. "
+        "Also detect subject, study level (School/College/University), and user_intent (explain/solve/compare/summarize/derive/analyze). "
+        + lang_directive + " "
         + SAFETY_INSTRUCTION
     )
     user_prompt = (
@@ -105,6 +144,10 @@ def extract_concepts(
     )
     if not data.get("cleaned_text") and ingested.text:
         data["cleaned_text"] = ingested.text
+    if language != AUTO_OPTION:
+        data["detected_language"] = language
+    elif heuristic_lang:
+        data["detected_language"] = heuristic_lang
     return ExtractionResult.model_validate(data), model_used
 
 
@@ -153,12 +196,12 @@ def generate_diagram(
 ) -> tuple[DiagramResult, str]:
     target_lang = _effective_choice(language, extraction.detected_language)
     system_prompt = (
-        "You are an expert educational diagram designer creating clean Mermaid.js diagrams. "
-        "Choose the best diagram_type for the user's requirement: "
-        "'flowchart' for processes/steps/solutions, 'mindmap' for hierarchies/overviews, "
-        "'graph' for concept relationships, or 'sequenceDiagram' for interactions/timelines. "
-        "Keep node count <= 16, labels under 6 words, NO HTML tags, NO click directives, NO markdown fences inside JSON string. "
-        "Use simple alphanumeric IDs (A, B, C1). Write labels in " + target_lang + " (or concise English if script breaks syntax). "
+        "You are an expert educational diagram designer creating clean, valid Mermaid.js diagrams. "
+        "Use `flowchart TD` (or `graph LR` / `sequenceDiagram` only when clearly superior). "
+        "CRITICAL MULTI-LANGUAGE RULES:\n"
+        "1. ALWAYS use simple ASCII node IDs: N1, N2, N3, N4... NEVER use Urdu/Arabic/Hindi/Chinese characters as node IDs.\n"
+        f"2. ALWAYS wrap EVERY node label and edge label in double quotes in {target_lang}, like: N1[\"Label in {target_lang}\"] -->|\"verb\"| N2[\"Next label\"].\n"
+        "3. Keep node count <= 14, labels under 6 words, NO parentheses/brackets/quotes inside labels, NO HTML tags, NO click directives, NO markdown fences inside the JSON string.\n"
         + SAFETY_INSTRUCTION
     )
     context_json = extraction.model_dump_json(include={"topic", "user_intent", "concepts", "relationships"})
@@ -488,7 +531,8 @@ def answer_followup(
                     )
                 rag_context = "\n\n".join(parts)
 
-    lang_hint = "the same language as the user's question" if language == AUTO_OPTION else language
+    detected_q_lang = detect_input_language(question) if language == AUTO_OPTION else language
+    lang_hint = detected_q_lang if detected_q_lang else "the exact language used in the student's question"
     level_hint = "the appropriate depth from context" if level == AUTO_OPTION else f"{level} level"
 
     system_prompt = (
